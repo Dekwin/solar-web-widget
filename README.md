@@ -13,6 +13,8 @@ It works on any web page: a personal site, a screen in an office or a school, th
   <img src="docs/images/full-light.png" width="740" alt="Card titled Cabin roof: 98.0 kWh in November 2026, a bar chart of the output per day, the daily record and the total">
 </picture>
 
+**Used in production** on [blog.igorvigor.com](https://blog.igorvigor.com/en/topics/solar-energy/), showing data from a real 4.83 kW home system.
+
 ## Quick start
 
 ### 1. Add the widget to your page
