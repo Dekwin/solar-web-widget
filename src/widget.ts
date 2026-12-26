@@ -63,7 +63,7 @@ slot{display:block}
 .views,.facts,.message,.note{margin-top:.5rem}
 @container(width<34rem){.facts{gap:.5rem;margin-top:.25rem}.facts dt,.facts small{font-size:.75rem}.full{padding:.75rem 1rem}.summary{margin:.25rem 0 .5rem}.chart{height:4.25rem}}
 @container(width<=20.9rem){.facts div+div{display:none}}
-@container(20.9rem<width<34rem){.row{display:flex}.row+.row{margin-top:.25rem}.views{margin:0;align-self:center}.value{order:-1}.nav{flex:1 1 10rem}.row slot{flex:1;text-align:end}}
+@container(20.9rem<width<34rem){.row{display:flex}.row+.row{margin-top:.25rem}.views{margin:0;align-self:center}.value{order:-1}.nav{flex:1 1 10rem}.row slot{flex:1;align-self:center;text-align:end}}
 @container(width>=34rem){.main{margin-top:.5rem;display:grid;grid-template-columns:16rem minmax(0,1fr);gap:1.5rem}.chart{height:8.25rem}}
 .compact{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:.125rem .625rem;padding:.75rem;font-size:.9375rem}
 .compact svg{grid-row:1/span 3}
@@ -179,13 +179,13 @@ class SolarOutput extends HTMLElement {
   }
 
   /** Days with their month. Russian and Ukrainian add "г." or "р." to a year, which is not needed here. */
-  #days(start: Date | number, end: Date | number, withYear: boolean) {
-    return this.#date({ ...dayAndMonth, year: withYear ? 'numeric' : undefined }).formatRange(start, end).replace(/\s[гр]\.$/, '');
+  #days(start: Date | number, end: Date | number, year?: 'numeric') {
+    return this.#date({ ...dayAndMonth, year }).formatRange(start, end).replace(/\s[гр]\.$/, '');
   }
 
   /** An unfinished month is named by the days that it covers. */
   #period({ start, end, partial }: SolarMonth) {
-    return partial ? this.#days(start, end, true) : `${this.#date({ month: 'long' }).format(start)} ${year(start)}`;
+    return partial ? this.#days(start, end) : `${this.#date({ month: 'long' }).format(start)} ${year(start)}`;
   }
 
   #renderCompact(root: ShadowRoot) {
@@ -199,7 +199,7 @@ class SolarOutput extends HTMLElement {
 
   #dayAndMonth(start: Date, index: number) {
     const date = new Date(start).setUTCDate(index + 1);
-    return this.#days(date, date, this.#isLong());
+    return this.#days(date, date, this.#isLong() ? 'numeric' : undefined);
   }
 
   /** A history longer than a year is paged by 12 months and names the years. */

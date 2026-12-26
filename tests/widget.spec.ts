@@ -182,9 +182,9 @@ test('names an unfinished month by its days and does not compare it with a whole
   const { months } = cases['unfinished month'];
   const data = { months: months.with(-1, { ...months.at(-1)!, kwh: 50 }) };
   for (const [lang, period, average] of [
-    ['ru', '1–25 декабря 2026', 'в среднем 2,0 в сутки'],
-    ['en', 'December 1 – 25, 2026', '2.0 per day on average'],
-    ['uk', '1–25 грудня 2026', 'у середньому 2,0 на добу'],
+    ['ru', '1–25 декабря', 'в среднем 2,0 в сутки'],
+    ['en', 'December 1 – 25', '2.0 per day on average'],
+    ['uk', '1–25 грудня', 'у середньому 2,0 на добу'],
   ]) {
     const widget = await open(page, data, { lang });
     const chart = widget.getByRole('slider');

@@ -21,7 +21,7 @@ It works on any web page: a personal site, a screen in an office or a school, th
 
 ```html
 <script type="module" src="https://cdn.jsdelivr.net/gh/Dekwin/solar-web-widget@v0.2.0/dist/solar-output.js"
-  integrity="sha384-6SO5gIjQqtC+VCcpe8vmCoNkouviB8xca0S8JGMkaM//VuQEm9gjMs5r65MDVgZJ" crossorigin="anonymous"></script>
+  integrity="sha384-QAZI+9Pwd+GEcZ0A9hw4x2uMzCxQCQm9WK+PqIinkS6LnlUCC3mYCN7DAR5hdvTm" crossorigin="anonymous"></script>
 
 <solar-output data-url="https://cdn.jsdelivr.net/gh/Dekwin/solar-web-widget@v0.2.0/examples/solar.json"></solar-output>
 ```
@@ -105,7 +105,7 @@ To keep the text below from moving while the numbers load, also add [`page.css`]
 
 Start with a full month, otherwise the comparison with the next one is wrong. The [example file](examples/solar.json) shows a whole year.
 
-**The current month** is optional. End its `days` with the last day that you have, and the card shows the period, such as "December 1 – 25, 2026", instead of comparing it with a whole month:
+**The current month** is optional. End its `days` with the last day that you have, and the card shows the period, such as "December 1 – 25", instead of comparing it with a whole month:
 
 ```json
 { "month": "2026-12", "kwh": 7.8, "days": [2.7, null, 5.1] }
