@@ -323,11 +323,22 @@ for (const [name, data, status] of [['empty', '{}', 200], ['broken', '{"months":
   });
 }
 
-test('gives up on a silent server and keeps the title meanwhile', async ({ page }) => {
+test('gives up on a silent server, keeps the title meanwhile and does not move the text being read', async ({ page }) => {
+  // Every browser behaves like Safari, which has no scroll anchoring.
+  await page.addInitScript(() => { CSS.supports = () => false; });
   const widget = await open(page, '', { silent: true });
+  const text = await widget.evaluateHandle((host) => {
+    const node = document.createElement('p');
+    node.style.height = '200vh';
+    document.documentElement.style.overflowAnchor = 'none';
+    host.after(node);
+    node.scrollIntoView();
+    return node;
+  });
   await expect(widget.locator('.name')).toHaveText('Крыша дачи');
   await expect(widget.getByRole('button')).toHaveCount(0);
   await expect(widget.getByRole('button', { name: 'Повторить' })).toBeVisible({ timeout: 15_000 });
+  expect(await text.evaluate((node) => node.getBoundingClientRect().top)).toBeCloseTo(0, 0);
 });
 
 test('explains the first month and stopped updates', async ({ page }) => {

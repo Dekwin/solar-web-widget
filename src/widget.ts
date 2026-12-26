@@ -4,7 +4,7 @@ import type { SolarTexts } from './texts.ts';
 // The page may set --solar-color and the shared variables below; the fallbacks follow its color-scheme.
 const css = `
 :host{display:grid;grid-template-columns:minmax(0,1fr);container-type:inline-size;--c-bg:var(--bg,Canvas);--c-text:var(--text,CanvasText);--c-muted:var(--muted,color-mix(in srgb,CanvasText 70%,Canvas));--c-accent:var(--accent,LinkText);--sun:var(--solar-color,light-dark(#dd7000,#f0b429));--edge:light-dark(#f0c592,#8a6a30);--soft:light-dark(#fff8ee,#252a31);--tint:light-dark(#fce2bf,#46402f);color:var(--c-text);font:1rem/1.45 var(--font-sans,system-ui,sans-serif)}
-:host([hidden]),[hidden]{display:none!important}
+:host([hidden]),[hidden],.facts:empty{display:none!important}
 *{box-sizing:border-box;margin:0}
 .name,.name a,.views,.row,.nav,.chart,.col,.mark,.axis,.facts,.note,.error{display:flex}
 .card{border:1px solid var(--edge);border-radius:var(--radius-md,.5rem);background:var(--soft);padding:1.25rem}
@@ -31,9 +31,9 @@ slot{display:block}
 .nav .date{flex:0 1 8.5rem;line-height:1.3;text-align:center}
 .nav button{flex:none;display:grid;place-items:center;width:2.25rem;padding:0;border-radius:.5rem}
 .nav button:disabled{opacity:.35;cursor:default}
-.chart{position:relative;align-items:flex-end;height:5rem;cursor:pointer;touch-action:pan-y;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;border-radius:4px}
+.chart{position:relative;align-items:end;height:5rem;cursor:pointer;touch-action:pan-y;-webkit-tap-highlight-color:#0000;user-select:none;-webkit-user-select:none;border-radius:4px}
 .col,.mark{flex:1;min-width:0}
-.col{position:relative;height:100%;flex-direction:column;align-items:center;justify-content:flex-end;padding-inline:clamp(1px,1cqi,.4rem)}
+.col{position:relative;height:100%;flex-direction:column;align-items:center;justify-content:end;padding-inline:clamp(1px,1cqi,.4rem)}
 .amount{visibility:hidden;border-radius:3px;font-size:.75rem;line-height:1.35;white-space:nowrap}
 .few .amount,.on .amount{visibility:visible}
 .on .amount{z-index:1;padding-inline:3px;background:var(--soft);font-weight:600}
@@ -44,18 +44,17 @@ slot{display:block}
 .axis{border-top:1px solid var(--edge);padding-top:.25rem}
 .mark{justify-content:center;font-size:min(1em,4.6cqi);white-space:nowrap}
 .scale,.scale+.axis{padding-inline-start:var(--gutter)}
-.grid{position:absolute;inset-inline:0;border-top:1px solid color-mix(in srgb,var(--c-muted) 35%,transparent)}
+.grid{position:absolute;inset-inline:0;border-top:1px solid color-mix(in srgb,var(--c-muted) 35%,#0000)}
 .caption,.tick{color:var(--c-muted);font-size:.75rem;line-height:1.2}
 .tick{position:absolute;bottom:-.6em;padding-inline-end:.25rem;background:var(--soft)}
-.days+.axis :first-child{justify-content:flex-start}
-.days+.axis :last-child{justify-content:flex-end}
+.days+.axis :first-child{justify-content:start}
+.days+.axis :last-child{justify-content:end}
 .axis .on{color:var(--c-text);font-weight:600}
 .note svg{margin-top:.125rem}
 .facts{gap:.25rem 1.5rem;margin-top:.5rem;padding-top:.5rem;border-top:1px solid var(--edge)}
 .facts div{flex:auto}
 .axis,slot,.facts dt,.facts small,.compact small{color:var(--c-muted);font-size:.8125rem}
 .facts dd{font-weight:600}
-.facts:empty{display:none}
 .message{margin-top:.5rem;font-size:.9375rem}
 .error{flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem 1rem}
 .retry{padding:0 1rem;background:var(--c-bg);font-weight:600}
@@ -119,19 +118,21 @@ class SolarOutput extends HTMLElement {
     // The page's own link stays in place of the compact card until the data arrives; a failed card stays until the retry ends.
     if (!retry) root.innerHTML = compact ? '<slot></slot>' : this.#card();
     let months: SolarMonth[] | undefined;
+    let missing: boolean | undefined;
     try {
       const response = await fetch(this.dataset.url!, { signal: AbortSignal.timeout(1e4) });
       // No file means that the station is not connected yet.
-      if (response.status === 404) {
-        this.hidden = true;
-        return;
-      }
-      months = parseSolarOutput(await response.json());
+      if (response.status === 404) missing = true;
+      else months = parseSolarOutput(await response.json());
     } catch (error) {
       // Visitors see a general message; the owner of the site finds the reason here.
       console.error(error);
     }
-    if (months?.length) {
+    const { bottom } = this.getBoundingClientRect();
+    const page = document.documentElement;
+    const height = page.scrollHeight;
+    if (missing) this.hidden = true;
+    else if (months?.length) {
       this.#months = months;
       this.dataset.state = 'ready';
       this.#month = this.#index = months.length - 1;
@@ -143,8 +144,10 @@ class SolarOutput extends HTMLElement {
       this.dataset.state = months ? 'early' : 'error';
       root.innerHTML = this.#card(months ? `${specs}<p class="message">${early}</p>`
         : `<div class="message error">${error}<button class="retry">${again}</button></div>`);
-      root.querySelector('.retry')?.addEventListener('click', () => this.#load(true));
+      for (const button of this.#items('.retry')) button.onclick = () => this.#load(true);
     }
+    // Without scroll anchoring (Safari), a card that changes its height above the screen would move the text being read.
+    if (bottom < 1 && !CSS.supports('overflow-anchor:none')) scrollBy(0, page.scrollHeight - height);
     // Replacing the card drops the focus of the button that was pressed.
     if (retry) root.querySelector<HTMLElement>('.chart,.retry')?.focus();
   }
@@ -225,7 +228,7 @@ class SolarOutput extends HTMLElement {
 <div class="axis" aria-hidden="true"></div></div></div>${this.#facts()}${stale ? `<p class="message">${text.stale}</p>` : ''}${
   note && `<p class="note">${icon(info, '', 16)}<span>${note}</span></p>`}`);
 
-    this.#find('.card').addEventListener('click', ({ target }) => {
+    this.#find('.card').onclick = ({ target }) => {
       const button = (target as Element).closest('button');
       if (!button) return;
       const { view, step = '0' } = button.dataset;
@@ -233,27 +236,27 @@ class SolarOutput extends HTMLElement {
       const month = this.#month + +step;
       if ((view ?? this.#view) === 'months') this.#showMonths(month);
       else this.#showDays(month);
-    });
+    };
     const chart = this.#find('.chart');
     const pick = ({ clientX }: PointerEvent) => {
       const columns = this.#items('.col');
       const index = columns.findIndex((column) => clientX < column.getBoundingClientRect().right);
       this.#select(index < 0 ? columns.length - 1 : index);
     };
-    chart.addEventListener('pointerdown', (event) => {
+    chart.onpointerdown = (event) => {
       this.#kept = undefined;
       pick(event);
-    });
+    };
     // Hovering previews a bar; a click, a touch or a key keeps it.
-    chart.addEventListener('pointermove', (event) => {
+    chart.onpointermove = (event) => {
       if (!event.buttons) this.#kept ??= this.#index;
       pick(event);
-    });
-    chart.addEventListener('pointerleave', () => {
+    };
+    chart.onpointerleave = () => {
       this.#select(this.#kept ?? this.#index);
       this.#kept = undefined;
-    });
-    chart.addEventListener('keydown', (event) => {
+    };
+    chart.onkeydown = (event) => {
       const values = this.#values();
       const step = { ArrowLeft: -1, ArrowDown: -1, End: -1, ArrowRight: 1, ArrowUp: 1, Home: 1 }[event.key];
       if (!step) return;
@@ -262,7 +265,7 @@ class SolarOutput extends HTMLElement {
       let index = event.key === 'Home' ? this.#first() : event.key === 'End' ? values.length - 1 : this.#index + step;
       while (values[index] === null) index += step;
       this.#select(index);
-    });
+    };
     // The newest month comes first, even if only older ones have days.
     if (this.#months[this.#month].days) this.#showDays(this.#month);
     else this.#showMonths(this.#month);
@@ -308,8 +311,7 @@ class SolarOutput extends HTMLElement {
   #draw() {
     const values = this.#values();
     const byMonth = this.#view === 'months';
-    const [from, end] = this.#page();
-    const shown = this.#months.slice(from, end);
+    const shown = this.#months.slice(...this.#page());
     const few = byMonth && values.length < 7;
     // Math.max counts missing days as zeros.
     const max = Math.max(...values as number[]) || 1;
@@ -365,8 +367,8 @@ class SolarOutput extends HTMLElement {
     let date = this.#period(month);
     let detail = this.#text.average.replace('{n}', this.#number(value / month.end.getUTCDate()));
     if (whole && previous?.kwh && +previous.end + 864e5 === +month.start) {
-      const change = new Intl.NumberFormat(this.#lang, { style: 'percent', signDisplay: 'exceptZero' });
-      detail = this.#text.change.replace('{n}', change.format(value / previous.kwh - 1).replace('-', '−'));
+      const change = (value / previous.kwh - 1).toLocaleString(this.#lang, { style: 'percent', signDisplay: 'exceptZero' });
+      detail = this.#text.change.replace('{n}', change.replace('-', '−'));
     } else if (byDay && !whole) {
       value = month.days![this.#index]!;
       date = this.#dayAndMonth(month.start, this.#index);
