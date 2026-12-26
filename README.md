@@ -1,6 +1,7 @@
 # solar-web-widget
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Tests](https://github.com/Dekwin/solar-web-widget/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Dekwin/solar-web-widget/actions/workflows/ci.yml)
 [![Version](https://img.shields.io/github/package-json/v/Dekwin/solar-web-widget)](package.json)
 
 An embeddable solar energy widget for your website. It reads daily and monthly totals from one JSON file: no database, no backend, no access to your home network. [Home Assistant](docs/home-assistant.md) can keep the file up to date.
