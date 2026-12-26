@@ -128,11 +128,14 @@ class SolarOutput extends HTMLElement {
       // Visitors see a general message; the owner of the site finds the reason here.
       console.error(error);
     }
-    const { bottom } = this.getBoundingClientRect();
-    const page = document.documentElement;
-    const height = page.scrollHeight;
-    if (missing) this.hidden = true;
-    else if (months?.length) {
+    // Keep the space above the reader when removing the card or its chart.
+    const { bottom, height } = this.getBoundingClientRect();
+    const reserve = bottom <= 0 && (missing || !compact && !months?.length);
+    this.style.minHeight = reserve ? `${height}px` : '';
+    if (missing) {
+      if (reserve) this.style.visibility = 'hidden';
+      else this.hidden = true;
+    } else if (months?.length) {
       this.#months = months;
       this.dataset.state = 'ready';
       this.#month = this.#index = months.length - 1;
@@ -146,8 +149,6 @@ class SolarOutput extends HTMLElement {
         : `<div class="message error">${error}<button class="retry">${again}</button></div>`);
       for (const button of this.#items('.retry')) button.onclick = () => this.#load(true);
     }
-    // Without scroll anchoring (Safari), a card that changes its height above the screen would move the text being read.
-    if (bottom < 1 && !CSS.supports('overflow-anchor:none')) scrollBy(0, page.scrollHeight - height);
     // Replacing the card drops the focus of the button that was pressed.
     if (retry) root.querySelector<HTMLElement>('.chart,.retry')?.focus();
   }

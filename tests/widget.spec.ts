@@ -7,7 +7,10 @@ import { cases, history, type Payload } from './cases.ts';
 const origin = 'http://widget.test';
 
 /** Serves the module's sources to an empty page, so the tests need neither a site nor a build. */
-async function open(page: Page, data: Payload | string, { lang = 'ru', now = '', status = 200, silent = false, width = 740, fontSize = '100%', attributes = 'label="Крыша дачи" note="Примечание"' } = {}) {
+async function open(page: Page, data: Payload | string, { lang = 'ru', now = '', status = 200, silent = false, width = 740, fontSize = '100%', attributes = 'label="Крыша дачи" note="Примечание"', reading, waitForData }: {
+  lang?: string; now?: string; status?: number; silent?: boolean; width?: number; fontSize?: string; attributes?: string;
+  reading?: boolean; waitForData?: Promise<void>;
+} = {}) {
   // Without a fixed clock the cases would turn stale one by one.
   const month = typeof data === 'string' ? undefined : data.months.at(-1)?.month;
   const next = new Date(`${month ?? '2026-11'}-10T12:00:00Z`);
@@ -17,9 +20,14 @@ async function open(page: Page, data: Payload | string, { lang = 'ru', now = '',
     const { pathname } = new URL(route.request().url());
     if (pathname === '/solar.json') {
       if (silent) return;
+      await waitForData;
       return route.fulfill({ status, contentType: 'application/json', body: typeof data === 'string' ? data : JSON.stringify(data) });
     }
-    if (pathname === '/page.css') return route.fulfill({ contentType: 'text/css', body: `html { font-size: ${fontSize} }` });
+    if (pathname === '/page.css') {
+      const layout = reading ? `${await readFile(new URL('../src/page.css', import.meta.url), 'utf8')}
+        #reading { min-height: 200vh; margin-top: 48px; scroll-margin-top: 24px; }` : '';
+      return route.fulfill({ contentType: 'text/css', body: `html { font-size: ${fontSize} } ${layout}` });
+    }
     if (pathname.endsWith('.ts')) {
       const source = await readFile(new URL(`../src${pathname}`, import.meta.url), 'utf8');
       return route.fulfill({ contentType: 'text/javascript', body: stripTypeScriptTypes(source) });
@@ -30,12 +38,13 @@ async function open(page: Page, data: Payload | string, { lang = 'ru', now = '',
       body: `<!doctype html><html lang="${lang}"><meta charset="utf-8"><title>Test</title><meta name="viewport" content="width=device-width">
 <link rel="stylesheet" href="/page.css">
 <solar-output data-url="/solar.json" ${attributes}><a href="/station/">Моя станция</a><span slot="specs">10 панелей · 5 кВт</span></solar-output>
-<script type="module" src="/standalone.ts"></script></html>`,
+<script type="module" src="/standalone.ts"></script>
+${reading ? '<p id="reading">Text below the widget</p><p>More text</p>' : ''}</html>`,
     });
   });
   // The body keeps its default 8px margins.
   await page.setViewportSize({ width: width + 16, height: 700 });
-  await page.goto(origin);
+  await page.goto(reading ? `${origin}/#reading` : origin);
   return page.locator('solar-output');
 }
 
@@ -324,23 +333,39 @@ for (const [name, data, status] of [['empty', '{}', 200], ['broken', '{"months":
 }
 
 test('gives up on a silent server, keeps the title meanwhile and does not move the text being read', async ({ page }) => {
-  // Every browser behaves like Safari, which has no scroll anchoring.
-  await page.addInitScript(() => { CSS.supports = () => false; });
-  const widget = await open(page, '', { silent: true });
-  const text = await widget.evaluateHandle((host) => {
-    const node = document.createElement('p');
-    node.style.height = '200vh';
-    document.documentElement.style.overflowAnchor = 'none';
-    host.after(node);
-    node.scrollIntoView();
-    return node;
-  });
+  const widget = await open(page, '', { silent: true, reading: true });
+  const text = page.locator('#reading');
   await expect(widget.locator('.name')).toHaveText('Крыша дачи');
   await expect(widget.getByRole('button')).toHaveCount(0);
+  const top = (await text.boundingBox())!.y;
   await expect(widget.getByRole('button', { name: 'Повторить' })).toBeVisible({ timeout: 15_000 });
-  expect(await text.evaluate((node) => node.getBoundingClientRect().top)).toBeCloseTo(0, 0);
+  expect(Math.abs((await text.boundingBox())!.y - top)).toBeLessThan(1);
 });
 
+for (const [state, data, status] of [
+  ['missing', '', 404],
+  ['error', '{}', 200],
+  ['early', '{"months":[]}', 200],
+] as const) {
+  test(`keeps the incoming anchor in place when the card is ${state}`, async ({ page }) => {
+    const response = Promise.withResolvers<void>();
+    const widget = await open(page, data, { status, reading: true, waitForData: response.promise, attributes: 'href="/station/" tabindex="0"' });
+    const text = page.locator('#reading');
+    const top = (await text.boundingBox())!.y;
+    expect(top).toBeCloseTo(24, 0);
+    expect(await widget.evaluate((host) => host.getBoundingClientRect().bottom)).toBeLessThan(0);
+    response.resolve();
+    if (state === 'missing') {
+      await expect(widget).toBeHidden();
+      await expect(widget.getByRole('link')).toHaveCount(0);
+      await widget.evaluate((host) => (host as HTMLElement).focus());
+      await expect(widget).not.toBeFocused();
+    } else {
+      await expect(widget).toHaveAttribute('data-state', state);
+    }
+    expect(Math.abs((await text.boundingBox())!.y - top)).toBeLessThan(1);
+  });
+}
 test('explains the first month and stopped updates', async ({ page }) => {
   for (const attributes of ['variant="compact"', 'label="Крыша дачи"']) {
     await page.unrouteAll();
