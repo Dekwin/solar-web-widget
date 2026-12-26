@@ -24,9 +24,10 @@ async function open(page: Page, data: Payload | string, { lang = 'ru', now = '',
       return route.fulfill({ status, contentType: 'application/json', body: typeof data === 'string' ? data : JSON.stringify(data) });
     }
     if (pathname === '/page.css') {
+      // One common font: the default one differs between systems, and some are too wide for a phone with the text at 200%.
       const layout = reading ? `${await readFile(new URL('../src/page.css', import.meta.url), 'utf8')}
         #reading { min-height: 200vh; margin-top: 48px; scroll-margin-top: 24px; }` : '';
-      return route.fulfill({ contentType: 'text/css', body: `html { font-size: ${fontSize} } ${layout}` });
+      return route.fulfill({ contentType: 'text/css', body: `html { font-size: ${fontSize}; --font-sans: Arial, sans-serif } ${layout}` });
     }
     if (pathname.endsWith('.ts')) {
       const source = await readFile(new URL(`../src${pathname}`, import.meta.url), 'utf8');
