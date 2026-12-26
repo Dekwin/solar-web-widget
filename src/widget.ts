@@ -19,12 +19,12 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-he
 .views,.retry{border:1px solid var(--c-muted);border-radius:.5rem}
 .row{display:contents;flex-wrap:wrap;width:100%;align-items:baseline;column-gap:.25rem}
 .views{white-space:nowrap;order:1}
-.views button{padding:0 .5rem;font-size:.9375rem;border-radius:7px 0 0 7px}
+.views button{display:grid;place-content:center;padding:0 .5rem;font-size:.875rem;border-radius:7px 0 0 7px}
 .views button+button{border-radius:0 7px 7px 0}
+.views button::after{content:attr(data-name);height:0;overflow:hidden;visibility:hidden;font-weight:600}
 .views [aria-pressed=true]{background:var(--tint);font-weight:600}
 .summary{display:grid;justify-items:start}
-.output{margin-top:.25rem}
-.label{line-height:1.2}
+.label{margin-top:.5rem;line-height:1.2}
 .value{font-size:2.25rem;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
 small{font-size:1rem;font-weight:400}
 slot{display:block}
@@ -39,7 +39,7 @@ slot{display:block}
 .chart{position:relative;align-items:end;height:5rem;cursor:pointer;touch-action:pan-y;-webkit-tap-highlight-color:#0000;user-select:none;-webkit-user-select:none;border-radius:4px}
 .col,.mark{flex:1;min-width:0}
 .col{position:relative;height:100%;flex-direction:column;align-items:center;justify-content:end;padding-inline:clamp(1px,1cqi,.4rem)}
-.amount{visibility:hidden;border-radius:3px;font-size:.75rem;line-height:1.35;white-space:nowrap}
+.amount{visibility:hidden;border-radius:3px;font-size:.875rem;line-height:1.35;white-space:nowrap}
 .few .amount,.on .amount{visibility:visible}
 .on .amount{z-index:1;padding-inline:.25rem;background:var(--soft);font-weight:600}
 .bar{flex:none;width:100%;max-width:2.5rem;min-height:2px;border:1px solid var(--sun);border-radius:3px 3px 0 0;--fill:var(--sun);background:var(--fill);forced-color-adjust:none}
@@ -51,7 +51,8 @@ slot{display:block}
 .mark{justify-content:center;font-size:min(1em,4.6cqi);white-space:nowrap}
 .scale,.scale+.axis{padding-inline-start:var(--gutter)}
 .grid{position:absolute;inset-inline:0;border-top:1px solid color-mix(in srgb,var(--c-muted) 35%,#0000)}
-.caption,.tick{color:var(--c-muted);font-size:.75rem;line-height:1.2}
+.caption{margin-bottom:.5rem}
+.caption,.tick{line-height:1.2}
 .tick{position:absolute;bottom:-.6em;padding-inline-end:.25rem;background:var(--soft)}
 .days+.axis :first-child{justify-content:start}
 .days+.axis :last-child{justify-content:end}
@@ -59,16 +60,17 @@ slot{display:block}
 .note svg{margin-top:.125rem}
 .facts{gap:.25rem 1.5rem;padding-top:.5rem;border-top:1px solid var(--edge)}
 .facts div{flex:auto}
-.axis,slot,.label,.facts dt,.facts small,.compact small{color:var(--c-muted);font-size:.8125rem}
-.message{font-size:.9375rem}
+slot,.label,.caption,.tick,.axis,.facts dt,.facts small{color:var(--c-muted);font-size:.875rem}
+.compact small{color:var(--c-muted);font-size:.8125rem}
+.message{font-size:.875rem}
 .error{flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem 1rem}
 .retry{padding:0 1rem;background:var(--c-bg)}
 .note{gap:.5rem}
 .views,.facts,.message,.note{margin-top:.5rem}
-@container(width<34rem){.facts{gap:.5rem;margin-top:.25rem}.label,.facts dt,.facts small{font-size:.75rem}.full{padding:.75rem 1rem}.summary{margin:.25rem 0 .5rem}.chart{height:4.25rem}}
+@container(width<34rem){.facts{gap:.5rem;margin-top:.25rem}.label,.caption,.tick,.axis,.amount,.facts dt{font-size:.8125rem}.facts small{font-size:.75rem}.full{padding:.75rem 1rem}.summary{margin:.25rem 0 .5rem}.chart{height:4.5rem}}
 @container(width<=20.9rem){.facts div+div{display:none}}
-@container(20.9rem<width<34rem){.row{display:flex}.row+.row{margin-top:.25rem}.views{margin:0;align-self:center}.output{order:-1;margin:0}.nav{flex:1 1 10rem}.row slot{flex:1;text-align:end}}
-@container(width>=34rem){.main{margin-top:.5rem;display:grid;grid-template-columns:16rem minmax(0,1fr);gap:1.5rem}.chart{height:8.25rem}}
+@container(20.9rem<width<34rem){.row{display:flex}.value+.row{margin-top:.25rem}.views{margin:0;align-self:center}.label{order:-1;margin:0}.nav{flex:1 1 10rem}.row slot{flex:1;text-align:end}}
+@container(width>=34rem){.main,.facts{display:grid;grid-template-columns:16rem minmax(0,1fr);gap:1.5rem}.main{margin-top:.25rem}.facts dd{font-size:1.125rem}.label,.views{margin-top:.75rem}.chart{height:9.5rem}}
 .compact{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:.25rem .75rem;padding:.75rem;font-size:.9375rem}
 .compact svg{grid-row:1/span 3}
 .compact small{grid-column:2}
@@ -235,8 +237,8 @@ class SolarOutput extends HTMLElement {
     // Longer than any month: whether the file grows by days or by months, the sender has stopped.
     const stale = Date.now() - +this.#months.at(-1)!.end > 35 * 864e5;
     const note = escape(this.getAttribute('note'));
-    root.innerHTML = this.#card(`<div class="main"><div class="summary"><div class="row">${specs}<div class="output"><p class="label">${text.chart}</p><p class="value"></p></div></div><div class="row"><div class="nav"><button data-step="-1" aria-label="${text.earlier}">${icon('m15 6-6 6 6 6')}</button><p class="date"></p>
-<button data-step="1" aria-label="${text.later}">${icon('m9 6 6 6-6 6')}</button></div><div class="views"${this.#months.some(({ days }) => days) ? '' : ' hidden'}><button data-view="months">${text.months}</button><button data-view="days">${text.days}</button></div></div><p class="detail"></p></div>
+    root.innerHTML = this.#card(`<div class="main"><div class="summary"><div class="row">${specs}<p class="label">${text.chart}</p></div><p class="value"></p><div class="row"><div class="nav"><button data-step="-1" aria-label="${text.earlier}">${icon('m15 6-6 6 6 6')}</button><p class="date"></p>
+<button data-step="1" aria-label="${text.later}">${icon('m9 6 6 6-6 6')}</button></div><div class="views"${this.#months.some(({ days }) => days) ? '' : ' hidden'}><button data-view="months" data-name="${text.months}">${text.months}</button><button data-view="days" data-name="${text.days}">${text.days}</button></div></div><p class="detail"></p></div>
 <div><p class="caption"></p><div class="chart" role="slider" tabindex="0" aria-label="${text.chart}, ${text.unit}"></div>
 <div class="axis" aria-hidden="true"></div></div></div>${this.#facts()}${stale ? `<p class="message">${text.stale}</p>` : ''}${
   note && `<p class="note">${icon(info, '', 16)}<span>${note}</span></p>`}`);
@@ -338,7 +340,7 @@ class SolarOutput extends HTMLElement {
     const step = [.4, .5, 1, 2, 3, 4].map((factor) => factor * power).find((size) => max / size <= 3)!;
     const top = few ? max : Math.ceil(max / step) * step;
     // The rest of the height belongs to the value above the bar.
-    const height = (value: number) => `calc((100% - 1.05rem) * ${value / top})`;
+    const height = (value: number) => `calc((100% - 1.2rem) * ${value / top})`;
     const markDate = this.#date(byMonth ? { month: few ? 'short' : 'narrow' } : { day: 'numeric', month: 'short' });
     const chart = this.#find('.chart');
     chart.className = `chart ${byMonth ? '' : 'days'} ${few ? 'few' : 'scale'}`;
@@ -356,7 +358,7 @@ class SolarOutput extends HTMLElement {
         const line = element('grid');
         line.style.bottom = height(value);
         const label = this.#number(value, step < 1 ? 1 : 0);
-        chart.parentElement!.style.setProperty('--gutter', `${.9 + label.length * .45}rem`);
+        chart.parentElement!.style.setProperty('--gutter', `${.9 + label.length * .5}rem`);
         line.append(element('tick', label));
         chart.prepend(line);
       }
@@ -385,8 +387,9 @@ class SolarOutput extends HTMLElement {
     let date = this.#period(month);
     let detail = this.#text.average.replace('{n}', this.#number(value / month.end.getUTCDate()));
     if (whole && !month.partial && previous?.kwh && +previous.end + 864e5 === +month.start) {
-      const change = (value / previous.kwh - 1).toLocaleString(this.#lang, { style: 'percent', signDisplay: 'exceptZero' });
-      detail = this.#text.change.replace('{n}', change.replace('-', '−'));
+      const change = Math.round((value / previous.kwh - 1) * 100) / 100;
+      const { less, more, same } = this.#text;
+      detail = (change < 0 ? less : change ? more : same).replace('{n}', Math.abs(change).toLocaleString(this.#lang, { style: 'percent' }));
     } else if (byDay && !whole) {
       value = month.days![this.#index];
       date = this.#dayAndMonth(month.start, this.#index);

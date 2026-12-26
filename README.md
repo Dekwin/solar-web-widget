@@ -21,7 +21,7 @@ It works on any web page: a personal site, a screen in an office or a school, th
 
 ```html
 <script type="module" src="https://cdn.jsdelivr.net/gh/Dekwin/solar-web-widget@v0.2.0/dist/solar-output.js"
-  integrity="sha384-a99OZTz8IEvcPRSrkrih98iQh4enR7es7ii5dkk2lVD+EQwR3c2xPj2uSuKE1YXK" crossorigin="anonymous"></script>
+  integrity="sha384-8YZhbW7Rx8d/6iQ/S7uLOuY4LvSXcvs9egHDDFw2aB2V2HXE59TDWgS24vI+Gx0i" crossorigin="anonymous"></script>
 
 <solar-output data-url="https://cdn.jsdelivr.net/gh/Dekwin/solar-web-widget@v0.2.0/examples/solar.json"></solar-output>
 ```
