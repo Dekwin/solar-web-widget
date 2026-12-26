@@ -182,10 +182,11 @@ test('names an unfinished month by its days and does not compare it with a whole
   const { months } = cases['unfinished month'];
   const data = { months: months.with(-1, { ...months.at(-1)!, kwh: 50 }) };
   for (const [lang, period, average] of [
-    ['ru', '1–25 декабря', 'в среднем 2,0 в сутки'],
-    ['en', 'December 1 – 25', '2.0 per day on average'],
-    ['uk', '1–25 грудня', 'у середньому 2,0 на добу'],
-  ]) {
+    // Browsers put different dashes and spaces into a range of dates.
+    ['ru', /1\s?[–—]\s?25 декабря$/, 'в среднем 2,0 в сутки'],
+    ['en', /December 1\s?[–—]\s?25$/, '2.0 per day on average'],
+    ['uk', /1\s?[–—]\s?25 грудня$/, 'у середньому 2,0 на добу'],
+  ] as const) {
     const widget = await open(page, data, { lang });
     const chart = widget.getByRole('slider');
     await expect(widget.locator('.date')).toHaveText(period);
@@ -204,7 +205,7 @@ test('names an unfinished month by its days and does not compare it with a whole
     await expect(widget.locator('.col').last().locator('.partial')).toHaveCount(1);
     await expect(widget.locator('.partial')).toHaveCount(1);
     await page.unrouteAll();
-    await expect((await open(page, data, { lang, attributes: 'variant="compact"' })).locator('.card')).toContainText(period);
+    await expect((await open(page, data, { lang, attributes: 'variant="compact"' })).locator('small').last()).toHaveText(period);
     await page.unrouteAll();
   }
 });
