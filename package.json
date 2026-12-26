@@ -1,0 +1,43 @@
+{
+  "name": "solar-web-widget",
+  "version": "0.1.0",
+  "description": "Web component that shows the monthly and daily output of a home solar power system on any website, from one JSON file.",
+  "keywords": [
+    "solar",
+    "photovoltaic",
+    "home-assistant",
+    "web-component",
+    "widget",
+    "chart"
+  ],
+  "homepage": "https://github.com/Dekwin/solar-web-widget#readme",
+  "repository": "github:Dekwin/solar-web-widget",
+  "author": "Igor (https://blog.igorvigor.com/)",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./dist/solar-output.js",
+    "./widget": "./src/widget.ts",
+    "./texts": "./src/texts.ts",
+    "./page.css": "./src/page.css"
+  },
+  "files": [
+    "dist",
+    "src",
+    "home-assistant"
+  ],
+  "scripts": {
+    "start": "npm run build -- --servedir=. --serve=127.0.0.1:8000",
+    "build": "esbuild src/standalone.ts --bundle --minify --format=esm --outfile=dist/solar-output.js",
+    "check": "tsc",
+    "check:dist": "npm run build && git diff --exit-code -- dist",
+    "test": "node --test tests/*.test.ts && playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/node": "24.19.4",
+    "esbuild": "0.28.2",
+    "typescript": "6.0.3"
+  }
+}

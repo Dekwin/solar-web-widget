@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>solar-web-widget demo</title>
+<link rel="stylesheet" href="src/page.css">
+<style>
+  :root { color-scheme: light dark; font: 1rem/1.5 system-ui, sans-serif; }
+  body { max-width: 46rem; margin: 2rem auto; padding: 0 1rem; }
+  .phone { max-width: 22rem; }
+</style>
+
+<h1>solar-web-widget</h1>
+<p>All numbers on this page are made up. The page follows your light or dark theme.
+  Language: <a href="?lang=en">English</a>, <a href="?lang=ru">Русский</a>, <a href="?lang=uk">Українська</a>.
+  <a href="https://github.com/Dekwin/solar-web-widget">Source and setup</a></p>
+
+<h2>Full card</h2>
+<solar-output label="Cabin roof" href="#compact" note="A note below the chart.">
+  <span slot="specs">10 panels · 5 kW</span>
+</solar-output>
+
+<h2>On a phone</h2>
+<div class="phone"><solar-output></solar-output></div>
+
+<h2 id="compact">Compact card</h2>
+<div class="phone"><solar-output variant="compact"><a href="#">Cabin roof</a></solar-output></div>
+
+<script type="module">
+  // A real page has a fixed address in data-url. The demo makes the last 15 complete months up, so it never goes out of date.
+  const today = new Date();
+  const months = Array.from({ length: 15 }, (_, index) => {
+    const start = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 15 + index, 1));
+    const length = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)).getUTCDate();
+    const season = 0.55 - 0.45 * Math.cos((start.getUTCMonth() + 0.7) / 12 * 2 * Math.PI);
+    const days = Array.from({ length }, (_, day) =>
+      Math.round(320 * season * (0.25 + 0.75 * Math.abs(Math.sin((index * 31 + day) * 1.7) * Math.cos((index * 31 + day) * 0.37)))) / 10);
+    return { month: start.toISOString().slice(0, 7), kwh: Math.round(days.reduce((sum, kwh) => sum + kwh, 0) * 10) / 10, days };
+  });
+  const url = URL.createObjectURL(new Blob([JSON.stringify({ months })], { type: 'application/json' }));
+  document.documentElement.lang = new URLSearchParams(location.search).get('lang') ?? 'en';
+  for (const widget of document.querySelectorAll('solar-output')) widget.dataset.url = url;
+  await import('./dist/solar-output.js');
+</script>
+</html>

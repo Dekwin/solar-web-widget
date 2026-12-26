@@ -1,0 +1,83 @@
+# Home Assistant 2025.6+ package that sends solar generation to the website. Setup: https://github.com/Dekwin/solar-web-widget/blob/main/docs/home-assistant.md
+# Replace example.com, sensor.CHANGE_ME and since.
+
+shell_command:
+  # On the server this key can only write the JSON; the argument arrives there as SSH_ORIGINAL_COMMAND.
+  solar_output_push: >-
+    ssh -T -i /config/.ssh/solar_output -o UserKnownHostsFile=/config/.ssh/solar_output_known_hosts
+    -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15
+    solar-output@example.com '{{ payload | to_json }}'
+
+automation:
+  - id: solar_output_push
+    alias: "Website - solar output"
+    mode: single
+    # Only completed months are sent: a total that grows every day would reveal when the house is empty.
+    # The other runs resend the same numbers in case the connection failed.
+    triggers:
+      - trigger: time_pattern
+        hours: "/6"
+        minutes: 20
+    variables:
+      # Cumulative generation sensor selected in the Energy dashboard.
+      solar_entity: sensor.CHANGE_ME
+      # First full month of this sensor's statistics.
+      since: "2026-01-01"
+      yesterday: "{{ (today_at('00:00') - timedelta(days=1)).strftime('%Y-%m-%d') }}"
+    actions:
+      - action: recorder.get_statistics
+        data:
+          statistic_ids: "{{ solar_entity }}"
+          start_time: "{{ since }} 00:00:00"
+          end_time: "{{ yesterday }} 00:00:00"
+          period: day
+          types: change
+          units:
+            energy: kWh
+        response_variable: result
+      - variables:
+          payload: >-
+            {% set ns = namespace(days=[], months=[]) %}
+            {% for row in result.statistics.get(solar_entity, []) if is_number(row.change) and row.change >= 0 %}
+              {% set start = row.start | as_datetime | as_local %}
+              {# The first reading after an outage holds several days: it counts in the month, not as a day. #}
+              {% set before = (start - timedelta(hours=12)).strftime('%Y-%m-%d') %}
+              {% set ns.days = ns.days + [{'day': start.strftime('%Y-%m-%d'), 'kwh': row.change,
+                'after_gap': ns.days | length > 0 and (ns.days | last).day != before}] %}
+            {% endfor %}
+            {% set current = today_at('00:00').replace(day=1) %}
+            {% for month in ns.days | map(attribute='day') | map('truncate', 7, true, '', 0) | unique if month < current.strftime('%Y-%m') %}
+              {% set rows = ns.days | selectattr('day', 'match', month) | list %}
+              {% set next = (strptime(month ~ '-01', '%Y-%m-%d') + timedelta(days=31)).replace(day=1) %}
+              {% set month_days = namespace(list=[]) %}
+              {% for number in range(1, (next - timedelta(days=1)).day + 1) %}
+                {% set day = '%s-%02d' | format(month, number) %}
+                {% set values = rows | selectattr('day', 'eq', day) | rejectattr('after_gap') | map(attribute='kwh') | map('round', 1) | list %}
+                {% set month_days.list = month_days.list + [values | first if values else none] %}
+              {% endfor %}
+              {% set ns.months = ns.months + [{'month': month, 'kwh': rows | sum(attribute='kwh') | round(1), 'days': month_days.list}] %}
+            {% endfor %}
+            {% set last = ns.days | last | default(none) %}
+            {{ {'months': ns.months}
+               if last and last.day >= (current - timedelta(days=1)).strftime('%Y-%m-%d') else none }}
+      # Nothing is sent until the readings reach the end of the last completed month, so it is never sent in part.
+      - condition: template
+        value_template: "{{ payload is mapping }}"
+      - action: shell_command.solar_output_push
+        data:
+          payload: "{{ payload }}"
+        response_variable: push
+        continue_on_error: true
+      # The command itself never fails the automation, so report a rejected or lost connection here.
+      # Only the exit code is shown: the server must not be able to put its own text or links in front of the home's admin.
+      - if: "{{ (push | default({})).get('returncode', 1) == 0 }}"
+        then:
+          - action: persistent_notification.dismiss
+            data:
+              notification_id: solar_output_push
+        else:
+          - action: persistent_notification.create
+            data:
+              notification_id: solar_output_push
+              title: "Solar output was not sent to the website"
+              message: "Exit code {{ (push | default({})).get('returncode', 'unknown') }}. 255 means that the connection failed or the server refused the key, any other code is an error of the command on the server. See docs/home-assistant.md in solar-web-widget."

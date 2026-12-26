@@ -1,0 +1,359 @@
+import { readFile } from 'node:fs/promises';
+import { stripTypeScriptTypes } from 'node:module';
+import { expect, test, type Page } from '@playwright/test';
+import { solarTexts } from '../src/texts.ts';
+import { cases, history, type Payload } from './cases.ts';
+
+const origin = 'http://widget.test';
+
+/** Serves the module's sources to an empty page, so the tests need neither a site nor a build. */
+async function open(page: Page, data: Payload | string, { lang = 'ru', now = '', status = 200, silent = false, width = 740, fontSize = '100%', attributes = 'label="Крыша дачи" note="Примечание"' } = {}) {
+  // Without a fixed clock the cases would turn stale one by one.
+  const month = typeof data === 'string' ? undefined : data.months.at(-1)?.month;
+  const next = new Date(`${month ?? '2026-11'}-10T12:00:00Z`);
+  next.setUTCMonth(next.getUTCMonth() + 1);
+  await page.clock.setFixedTime(now || next);
+  await page.route(`${origin}/**`, async (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === '/solar.json') {
+      if (silent) return;
+      return route.fulfill({ status, contentType: 'application/json', body: typeof data === 'string' ? data : JSON.stringify(data) });
+    }
+    if (pathname === '/page.css') return route.fulfill({ contentType: 'text/css', body: `html { font-size: ${fontSize} }` });
+    if (pathname.endsWith('.ts')) {
+      const source = await readFile(new URL(`../src${pathname}`, import.meta.url), 'utf8');
+      return route.fulfill({ contentType: 'text/javascript', body: stripTypeScriptTypes(source) });
+    }
+    return route.fulfill({
+      contentType: 'text/html',
+      headers: { 'Content-Security-Policy': "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'" },
+      body: `<!doctype html><html lang="${lang}"><meta charset="utf-8"><title>Test</title><meta name="viewport" content="width=device-width">
+<link rel="stylesheet" href="/page.css">
+<solar-output data-url="/solar.json" ${attributes}><a href="/station/">Моя станция</a><span slot="specs">10 панелей · 5 кВт</span></solar-output>
+<script type="module" src="/standalone.ts"></script></html>`,
+    });
+  });
+  // The body keeps its default 8px margins.
+  await page.setViewportSize({ width: width + 16, height: 700 });
+  await page.goto(origin);
+  return page.locator('solar-output');
+}
+
+/** Everything a person would call broken: text that is cut off, overlaps or makes no sense, and bars out of scale. */
+function problems(page: Page, values: (number | null)[]) {
+  return page.locator('solar-output').evaluate((host, values) => {
+    const found: string[] = [];
+    const root = host.shadowRoot!;
+    const card = root.querySelector('.card')!.getBoundingClientRect();
+    // The page's own line lives outside the shadow root.
+    const text = (selector: string) => [...root.querySelectorAll<HTMLElement>(selector), ...selector.includes('.value') ? host.querySelectorAll<HTMLElement>('[slot]') : []]
+      .filter((node) => node.textContent!.trim() && getComputedStyle(node).visibility === 'visible' && node.getClientRects().length)
+      .map((node) => {
+        const range = document.createRange();
+        // The tap area of a link is larger than its text.
+        range.selectNodeContents(node.querySelector('a') ?? node);
+        return { name: node.textContent!, box: range.getBoundingClientRect() };
+      });
+    const all = text('.value, p, .message, dt, dd, button, .amount, .tick, .mark');
+    for (const { name, box } of all) {
+      if (/NaN|undefined|Infinity|null/.test(name)) found.push(`meaningless text: ${name}`);
+      if (box.left < card.left || box.right > card.right || box.top < card.top || box.bottom > card.bottom) found.push(`outside the card: ${name}`);
+    }
+    for (const group of ['.message, .detail, .name', '.amount', '.mark', '.tick', 'dt, dd', '.name, .value, .date, .detail, .views button', '.tick, .bar']) {
+      const items = group === '.tick, .bar'
+        ? [...text('.tick'), ...[...root.querySelectorAll('.bar')].map((bar) => ({ name: 'bar', box: bar.getBoundingClientRect() }))]
+        : text(group);
+      items.forEach((a, index) => {
+        for (const b of items.slice(index + 1)) {
+          if (a.name === 'bar') continue;
+          const across = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left);
+          const down = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
+          // Line boxes of neighbouring lines may touch.
+          if (across > 1 && down > 4) found.push(`overlap: ${a.name} / ${b.name}`);
+        }
+      });
+    }
+    const chart = root.querySelector('.chart')?.getBoundingClientRect();
+    if (!chart) return [...found, ...values.length ? ['no chart'] : []];
+    const max = Math.max(...values.map((value) => value ?? 0));
+    const heights = [...root.querySelectorAll('.col')].map((column) => column.querySelector('.bar')?.getBoundingClientRect().height);
+    if (heights.length !== values.length) found.push(`${heights.length} columns for ${values.length} values`);
+    const full = Math.max(...heights.map((height) => height ?? 0));
+    if (max && (full < chart.height * .5 || full > chart.height)) found.push(`the highest bar takes ${full} of ${chart.height}`);
+    // The scale covers every bar.
+    const line = [...root.querySelectorAll('.grid')].at(-1)?.getBoundingClientRect();
+    if (line && Math.min(...[...root.querySelectorAll('.bar')].map((bar) => bar.getBoundingClientRect().top)) < line.top - 1) found.push('a bar is higher than the scale');
+    values.forEach((value, index) => {
+      const height = heights[index];
+      if (value === null ? height !== undefined : height === undefined || Math.abs(height - Math.max(2, max && value / max * full)) > 1) {
+        found.push(`bar ${index + 1}: ${height}px for ${value}`);
+      }
+    });
+    return found;
+  }, values);
+}
+
+for (const [name, data] of Object.entries(cases)) {
+  test(`looks right: ${name}`, async ({ page }, testInfo) => {
+    // The narrowest phone in every language, a usual phone and the two-column layout.
+    for (const [lang, width] of [['ru', 288], ['en', 288], ['uk', 288], ['ru', 358], ['en', 740]] as const) {
+      const widget = await open(page, data, { lang, width });
+      const card = widget.locator('.card');
+      await expect(card).toBeVisible();
+      const { height } = (await card.boundingBox())!;
+      const check = async (view: string, values: (number | null)[]) => {
+        const label = `${view} ${lang} ${width}`;
+        expect.soft(await problems(page, values), label).toEqual([]);
+        expect.soft((await card.boundingBox())!.height, `${label}: the card keeps its height`).toBeCloseTo(height, 0);
+      };
+      const shoot = async (view: string) => testInfo.attach(`${view} ${lang} ${width}`, { body: await card.screenshot(), contentType: 'image/png' });
+      const earlier = widget.locator('[data-step="-1"]');
+      const withDays = data.months.filter(({ days }) => days?.some((value) => value !== null));
+      if (withDays.length) {
+        await check('days', withDays.at(-1)!.days!);
+        await shoot('days');
+        await widget.locator('[data-view=months]').click();
+      }
+      await shoot('months');
+      for (let end = data.months.length; end > 0; end -= 12) {
+        await check(`months before ${end}`, data.months.slice(Math.max(0, end - 12), end).map(({ kwh }) => kwh));
+        // From the first bar, the arrow leads to the previous year.
+        await widget.locator('.chart').press('Home');
+        if (end > 12) await earlier.click();
+        else await expect(earlier).toBeDisabled();
+      }
+    }
+  });
+}
+
+test('opens on the latest complete month and follows mouse, keys and buttons', async ({ page }) => {
+  const days = Array.from({ length: 30 }, (_, index) => index === 11 ? 9.3 : index === 12 ? null : 3.1);
+  const months = [{ month: '2026-10', kwh: 240 }, { month: '2026-11', kwh: 96.1, days }];
+  const widget = await open(page, { months });
+  const chart = widget.getByRole('slider', { name: 'Выработка, кВт·ч' });
+  const selected = (text: string) => expect(chart).toHaveAttribute('aria-valuetext', text);
+  await selected('ноябрь 2026: 96,1 кВт·ч');
+  await expect(widget).toContainText('−60\u00a0% к предыдущему месяцу');
+  await expect(widget).toContainText('9,3 кВт·ч, 12 ноября');
+  await expect(widget).toContainText('Всего с октября 2026');
+  await expect(widget.locator('.caption')).toHaveText('кВт·ч за день');
+  await expect(widget.locator('.tick')).toHaveText(['4', '8', '12']);
+  await expect(widget.locator('.mark').last()).toHaveText('30 нояб');
+
+  const day = (index: number) => widget.locator('.col').nth(index);
+  await day(0).hover();
+  await selected('1 ноября: 3,1 кВт·ч');
+  await page.mouse.move(0, 0);
+  await selected('ноябрь 2026: 96,1 кВт·ч');
+  await day(11).click();
+  await page.mouse.move(0, 0);
+  await selected('12 ноября: 9,3 кВт·ч');
+  await chart.press('ArrowRight');
+  await selected('14 ноября: 3,1 кВт·ч');
+  await chart.press('Home');
+  await selected('ноябрь 2026: 96,1 кВт·ч');
+  await expect(widget.getByRole('button', { name: 'Предыдущий месяц' })).toBeDisabled();
+
+  await widget.getByRole('button', { name: 'Месяцы' }).click();
+  await selected('ноябрь 2026: 96,1 кВт·ч');
+  await widget.getByRole('button', { name: 'Предыдущий месяц' }).click();
+  await selected('октябрь 2026: 240,0 кВт·ч');
+  await expect(widget.getByRole('button', { name: 'Предыдущий месяц' })).toBeDisabled();
+  await chart.press('End');
+  await selected('ноябрь 2026: 96,1 кВт·ч');
+  await expect(widget).toContainText('в среднем 3,2 в сутки');
+  await expect(widget.getByRole('button', { name: 'Следующий месяц' })).toBeDisabled();
+});
+
+test('pages a long history by twelve months and names the years', async ({ page }) => {
+  const widget = await open(page, history('2026-09', '2030-02'));
+  const chart = widget.getByRole('slider');
+  const caption = widget.locator('.caption');
+  const earlier = widget.getByRole('button', { name: 'Предыдущий месяц' });
+  const later = widget.getByRole('button', { name: 'Следующий месяц' });
+  await expect(widget.locator('.facts')).toContainText(/Рекорд за день.* \d+ июня 20\d\d/);
+  await widget.getByRole('button', { name: 'Месяцы' }).click();
+  await expect(caption).toHaveText('кВт·ч за месяц, 2029–2030');
+  await expect(later).toBeDisabled();
+  await chart.press('Home');
+  await earlier.click();
+  await expect(chart).toHaveAttribute('aria-valuetext', /^февраль 2029/);
+  await expect(caption).toHaveText('кВт·ч за месяц, 2028–2029');
+  // The days open for the month chosen on an older page, and the way back returns to that page.
+  await chart.press('Home');
+  await expect(chart).toHaveAttribute('aria-valuetext', /^март 2028/);
+  await widget.getByRole('button', { name: 'Дни' }).click();
+  await expect(chart).toHaveAttribute('aria-valuetext', /^март 2028/);
+  await later.click();
+  await expect(chart).toHaveAttribute('aria-valuetext', /^апрель 2028/);
+  await chart.press('ArrowRight');
+  await expect(chart).toHaveAttribute('aria-valuetext', /^1 апреля 2028/);
+  await widget.getByRole('button', { name: 'Месяцы' }).click();
+  await expect(caption).toHaveText('кВт·ч за месяц, 2028–2029');
+  await expect(chart).toHaveAttribute('aria-valuetext', /^апрель 2028/);
+});
+
+test('stays readable with the browser text enlarged', async ({ page }) => {
+  const data = cases['several years'];
+  for (const fontSize of ['150%', '200%']) {
+    const widget = await open(page, data, { width: 358, fontSize });
+    expect.soft(await problems(page, data.months.at(-1)!.days!), fontSize).toEqual([]);
+    await widget.locator('[data-view=months]').click();
+    expect.soft(await problems(page, data.months.slice(-12).map(({ kwh }) => kwh)), fontSize).toEqual([]);
+    await page.unrouteAll();
+  }
+});
+
+for (const timezoneId of ['Pacific/Auckland', 'America/Los_Angeles']) {
+  test.describe(timezoneId, () => {
+    test.use({ timezoneId });
+
+    test('a visitor sees the dates of the station', async ({ page }) => {
+      const widget = await open(page, history('2026-09', '2026-12'));
+      const chart = widget.getByRole('slider');
+      await expect(chart).toHaveAttribute('aria-valuetext', /^декабрь 2026/);
+      await expect(widget.locator('.mark').last()).toHaveText('31 дек');
+      await chart.press('End');
+      await expect(chart).toHaveAttribute('aria-valuetext', /^31 декабря/);
+    });
+  });
+}
+
+test('speaks the language of the page or of the element', async ({ page }) => {
+  for (const [lang, attributes, text] of [
+    ['uk', '', 'Рекорд за день: листопад 2026, кВт·год за день'],
+    ['en-US', '', 'Daily record: November 2026, kWh per day'],
+    // An unknown language falls back to English as a whole, with its dates.
+    ['de', '', 'Daily record: November 2026, kWh per day'],
+    ['', '', 'Daily record: November 2026, kWh per day'],
+    ['en', 'lang="ru"', 'Рекорд за день: ноябрь 2026, кВт·ч за день'],
+    // The page may bring its own language.
+    ['de', `data-texts='${JSON.stringify({ ...solarTexts.en, unit: 'kWh', daily: 'pro Tag', bestDay: 'Tagesrekord' })}'`, 'Tagesrekord: November 2026, kWh pro Tag'],
+  ]) {
+    const widget = await open(page, cases['first autumn'], { lang, attributes });
+    const [record, period, caption] = text.split(/: |, /);
+    await expect(widget.locator('dt').first()).toHaveText(record);
+    await expect(widget.locator('.date')).toHaveText(period);
+    await expect(widget.locator('.caption')).toHaveText(caption);
+    await page.unrouteAll();
+  }
+});
+
+test('the narrowest phone keeps the record with its value and leaves out the total', async ({ page }) => {
+  const facts = (await open(page, cases['first autumn'], { width: 288 })).locator('.facts > div');
+  await expect(facts.first().locator('dd')).toBeVisible();
+  await expect(facts.last()).toBeHidden();
+});
+
+test('opens on the newest month even if only older ones have days', async ({ page }) => {
+  const { months } = cases['first autumn'];
+  const widget = await open(page, { months: months.map((month, index) => index === 2 ? { month: month.month, kwh: month.kwh } : month) }, { lang: 'en' });
+  await expect(widget.locator('.date')).toHaveText('November 2026');
+  await expect(widget.locator('.caption')).toHaveText('kWh per month');
+  await widget.locator('[data-view=days]').click();
+  await expect(widget.locator('.date')).toHaveText('October 2026');
+});
+
+test('tells the owner of the site in the console what is wrong', async ({ page }) => {
+  const message = page.waitForEvent('console', (entry) => entry.type() === 'error');
+  const widget = await open(page, '{"months":[{"month":"2026-11","kwh":"98"}]}', { lang: 'en' });
+  await expect(widget).toContainText('Could not load the station data.');
+  expect((await message).text()).toContain('solar-output: wrong kwh: 2026-11');
+});
+
+test('compares only adjacent months', async ({ page }) => {
+  const widget = await open(page, cases['month missing from the history']);
+  await expect(widget.locator('.detail')).toContainText('в сутки');
+  await expect(widget.locator('.detail')).not.toContainText('%');
+});
+
+test('the title leads to the page chosen by the owner', async ({ page }) => {
+  for (const width of [288, 740]) {
+    for (const data of [cases['first autumn'], { months: [] }, '{}']) {
+      const widget = await open(page, data, { width, attributes: 'label="Крыша дачи" href="/about/"' });
+      await expect(widget.locator('.sun')).toBeVisible();
+      await expect(widget.locator('.chart, .message').first()).toBeVisible();
+      const link = widget.getByRole('link', { name: 'Крыша дачи', exact: true });
+      await expect(link).toHaveAttribute('href', '/about/');
+      expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      // Nothing may cover the enlarged tap area.
+      await link.click({ position: { x: 40, y: 42 }, trial: true });
+      await page.unrouteAll();
+    }
+  }
+  await expect((await open(page, cases['first autumn'])).getByRole('link')).toHaveCount(0);
+});
+
+test('a long title wraps, and without one the widget names itself', async ({ page }) => {
+  const long = 'Солнечная электростанция на крыше дачного дома с аккумулятором и резервным питанием';
+  for (const href of ['', 'href="/about/"']) {
+    const widget = await open(page, cases['first autumn'], { width: 288, attributes: `label="${long}" ${href}` });
+    await expect(widget.locator('.name')).toHaveText(long);
+    await expect(widget.locator('.chart')).toBeVisible();
+    expect.soft(await problems(page, cases['first autumn'].months.at(-1)!.days!), href).toEqual([]);
+    await page.unrouteAll();
+  }
+  await expect((await open(page, cases['first autumn'], { lang: 'en', attributes: '' })).locator('.name')).toHaveText('Solar power system');
+});
+
+test('is hidden until the station is connected', async ({ page }) => {
+  for (const attributes of ['', 'variant="compact"']) {
+    await expect(await open(page, '', { status: 404, attributes })).toBeHidden();
+    await page.unrouteAll();
+  }
+});
+
+for (const [name, data, status] of [['empty', '{}', 200], ['broken', '{"months":', 200], ['refused', '', 502]] as const) {
+  test(`offers to retry after an error: ${name}`, async ({ page }) => {
+    const compact = await open(page, data, { status, attributes: 'variant="compact"' });
+    await expect(compact.getByRole('link', { name: 'Моя станция', exact: true })).toBeVisible();
+    await page.unrouteAll();
+    const widget = await open(page, data, { status, width: 288 });
+    const retry = widget.getByRole('button', { name: 'Повторить' });
+    await expect(widget).toContainText('Не удалось загрузить данные станции.');
+    expect(await problems(page, [])).toEqual([]);
+    await retry.press('Enter');
+    await expect(retry).toBeFocused();
+    await page.route(`${origin}/solar.json`, (route) => route.fulfill({ json: cases['first autumn'] }));
+    await retry.press('Enter');
+    await expect(widget.getByRole('slider')).toBeFocused();
+  });
+}
+
+test('gives up on a silent server and keeps the title meanwhile', async ({ page }) => {
+  const widget = await open(page, '', { silent: true });
+  await expect(widget.locator('.name')).toHaveText('Крыша дачи');
+  await expect(widget.getByRole('button')).toHaveCount(0);
+  await expect(widget.getByRole('button', { name: 'Повторить' })).toBeVisible({ timeout: 15_000 });
+});
+
+test('explains the first month and stopped updates', async ({ page }) => {
+  for (const attributes of ['variant="compact"', 'label="Крыша дачи"']) {
+    await page.unrouteAll();
+    const widget = await open(page, { months: [] }, { attributes });
+    if (attributes.startsWith('variant')) await expect(widget.getByRole('link', { name: 'Моя станция', exact: true })).toBeVisible();
+    else await expect(widget).toContainText('Данные накапливаются.');
+  }
+  const stopped = history('2026-09', '2026-11');
+  await page.unrouteAll();
+  // November is still the latest complete month on the last day of December.
+  let widget = await open(page, stopped, { now: '2026-12-31T23:00:00Z' });
+  await expect(widget.locator('.facts')).toBeVisible();
+  await expect(widget).not.toContainText('Новые данные временно не поступают.');
+  for (const width of [288, 740]) {
+    await page.unrouteAll();
+    widget = await open(page, stopped, { now: '2027-01-06T12:00:00Z', width });
+    await expect(widget).toContainText('Новые данные временно не поступают.');
+    expect(await problems(page, stopped.months.at(-1)!.days!)).toEqual([]);
+  }
+});
+
+test('the compact widget shows the latest month and fits a phone', async ({ page }) => {
+  for (const [name, data] of Object.entries(cases)) {
+    const widget = await open(page, data, { width: 288, attributes: 'variant="compact"' });
+    await expect(widget.getByRole('link', { name: /^Моя станция/ }), name).toHaveAttribute('href', '/station/');
+    await expect(widget.locator('.total'), name).toContainText(/\d,\d\s*кВт·ч/);
+    expect(await widget.evaluate((host) => host.shadowRoot!.querySelector('.card')!.scrollWidth - host.clientWidth), name).toBeLessThanOrEqual(0);
+    await page.unrouteAll();
+  }
+});
