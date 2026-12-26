@@ -120,7 +120,10 @@ for (const [name, data] of Object.entries(cases)) {
       const earlier = widget.locator('[data-step="-1"]');
       const withDays = data.months.filter(({ days }) => days?.some((value) => value !== null));
       if (withDays.length) {
-        await check('days', withDays.at(-1)!.days!);
+        const { month, days } = withDays.at(-1)!;
+        // An unfinished month keeps empty places for the days to come.
+        const length = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5), 0)).getUTCDate();
+        await check('days', Array.from({ length }, (_, index) => days![index] ?? null));
         await shoot('days');
         await widget.locator('[data-view=months]').click();
       }
@@ -143,7 +146,7 @@ test('opens on the latest complete month and follows mouse, keys and buttons', a
   const chart = widget.getByRole('slider', { name: 'Выработка, кВт·ч' });
   const selected = (text: string) => expect(chart).toHaveAttribute('aria-valuetext', text);
   await selected('ноябрь 2026: 96,1 кВт·ч');
-  await expect(widget).toContainText('−60\u00a0% к предыдущему месяцу');
+  await expect(widget).toContainText('На 60\u00a0% меньше, чем месяцем ранее');
   await expect(widget).toContainText('9,3 кВт·ч, 12 ноября');
   await expect(widget).toContainText('Всего с октября 2026');
   await expect(widget.locator('.caption')).toHaveText('кВт·ч за день');
@@ -158,6 +161,10 @@ test('opens on the latest complete month and follows mouse, keys and buttons', a
   await day(11).click();
   await page.mouse.move(0, 0);
   await selected('12 ноября: 9,3 кВт·ч');
+  // A day without a reading says so, unlike a day with zero output.
+  await chart.press('ArrowRight');
+  await selected('13 ноября: Нет данных');
+  await expect(widget.locator('.value')).toHaveText('Нет данных');
   await chart.press('ArrowRight');
   await selected('14 ноября: 3,1 кВт·ч');
   await chart.press('Home');
@@ -171,8 +178,185 @@ test('opens on the latest complete month and follows mouse, keys and buttons', a
   await expect(widget.getByRole('button', { name: 'Предыдущий месяц' })).toBeDisabled();
   await chart.press('End');
   await selected('ноябрь 2026: 96,1 кВт·ч');
-  await expect(widget).toContainText('в среднем 3,2 в сутки');
+  await expect(widget).toContainText('В среднем 3,2 кВт·ч в день');
   await expect(widget.getByRole('button', { name: 'Следующий месяц' })).toBeDisabled();
+});
+
+test('names an unfinished month by its days and does not compare it with a whole one', async ({ page }) => {
+  const { months } = cases['unfinished month'];
+  const data = { months: months.with(-1, { ...months.at(-1)!, kwh: 50 }) };
+  for (const [lang, period, average] of [
+    // Browsers put different dashes and spaces into a range of dates.
+    ['ru', /1\s?[–—]\s?25 декабря$/, 'В среднем 2,0 кВт·ч в день'],
+    ['en', /December 1\s?[–—]\s?25$/, '2.0 kWh per day on average'],
+    ['uk', /1\s?[–—]\s?25 грудня$/, 'У середньому 2,0 кВт·год на день'],
+  ] as const) {
+    const widget = await open(page, data, { lang });
+    const chart = widget.getByRole('slider');
+    await expect(widget.locator('.date')).toHaveText(period);
+    await expect(widget.locator('.detail')).toHaveText(average);
+    await expect(widget.locator('.partial')).toHaveCount(0);
+    // The empty places of the days to come cannot be chosen.
+    await widget.locator('.col').last().click();
+    await expect(widget.locator('.date')).toHaveText(period);
+    await chart.press('End');
+    await expect(widget.locator('.date')).toHaveText(/^(25 |December 25$)/);
+    await chart.press('ArrowRight');
+    await expect(widget.locator('.date')).toHaveText(/^(25 |December 25$)/);
+    await widget.locator('[data-view=months]').click();
+    await expect(widget.locator('.date')).toHaveText(period);
+    await expect(widget.locator('.detail')).toHaveText(average);
+    await expect(widget.locator('.col').last().locator('.partial')).toHaveCount(1);
+    await expect(widget.locator('.partial')).toHaveCount(1);
+    await page.unrouteAll();
+    await expect((await open(page, data, { lang, attributes: 'variant="compact"' })).locator('small').last()).toHaveText(period);
+    await page.unrouteAll();
+  }
+});
+
+test('compares a month with the one before in plain words', async ({ page }) => {
+  const days = Array(30).fill(3);
+  for (const [lang, previous, text] of [
+    ['ru', 100, 'На 10\u00a0% меньше, чем месяцем ранее'],
+    ['ru', 60, 'На 50\u00a0% больше, чем месяцем ранее'],
+    ['ru', 90.1, 'Почти как месяцем ранее'],
+    // Nothing can be compared with zero.
+    ['ru', 0, 'В среднем 3,0 кВт·ч в день'],
+    ['en', 100, '10% less than the month before'],
+    ['uk', 60, 'На 50% більше, ніж місяцем раніше'],
+  ] as const) {
+    const widget = await open(page, { months: [{ month: '2026-10', kwh: previous }, { month: '2026-11', kwh: 90, days }] }, { lang });
+    await expect(widget.locator('.detail')).toHaveText(text);
+    await page.unrouteAll();
+  }
+});
+
+test('nothing moves when another day, month or view is chosen', async ({ page }) => {
+  // Short and long numbers and names, a missing day, and all kinds of the line under the date.
+  const months = [
+    { month: '2026-09', kwh: 1200, days: Array(30).fill(40) },
+    { month: '2026-10', kwh: 9.3, days: Array.from({ length: 31 }, (_, index) => index ? .3 : null) },
+    { month: '2026-11', kwh: 9.3, days: Array(30).fill(.31) },
+    { month: '2026-12', kwh: 325, days: Array(25).fill(13) },
+  ];
+  for (const [lang, width] of [['ru', 288], ['en', 288], ['uk', 288], ['ru', 358], ['en', 358], ['uk', 358], ['ru', 740], ['uk', 740]] as const) {
+    const widget = await open(page, { months }, { lang, width });
+    const chart = widget.getByRole('slider');
+    const places = () => widget.evaluate((host) => ['.card', 'slot', '.label', '.value', '.nav', '[data-step="1"]', '.views', '[data-view=months]', '[data-view=days]', '.detail', '.chart', '.facts']
+      .map((selector) => {
+        const { x, y, width, height } = host.shadowRoot!.querySelector(selector)!.getBoundingClientRect();
+        // The texts themselves may be longer or shorter.
+        return `${selector} ${[x, y, ['.value', '.detail'].includes(selector) ? 0 : width, height].map((size) => size.toFixed(1))}`;
+      }));
+    const before = await places();
+    const same = async (step: string) => expect.soft(await places(), `${step} ${lang} ${width}`).toEqual(before);
+    for (const step of ['December', 'November', 'October', 'September']) {
+      await chart.press('Home');
+      await same(step);
+      await chart.press('ArrowRight');
+      await same(`day of ${step}`);
+      if (step !== 'September') await widget.locator('[data-step="-1"]').click();
+    }
+    await widget.locator('[data-view=months]').click();
+    await same('months');
+    await chart.press('End');
+    await same('last month');
+    await page.unrouteAll();
+  }
+});
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`only late numbers of the compact card fade in, motion: ${reducedMotion}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion });
+    // The browser's own paint time varies from run to run, so the test sets how long the page has been visible.
+    for (const visible of [undefined, 20, 400]) {
+      await page.addInitScript((time) => {
+        performance.getEntriesByName = () => time === undefined ? [] : [{ startTime: performance.now() - time } as PerformanceEntry];
+      }, visible);
+      const widget = await open(page, cases['first autumn'], { attributes: 'variant="compact"' });
+      await expect(widget.locator('.total')).toBeVisible();
+      const animated = await widget.evaluate((host) => [...host.shadowRoot!.querySelectorAll('*')]
+        .filter((node) => getComputedStyle(node).animationName !== 'none').map((node) => node.className || node.localName));
+      expect(animated, `${visible}`).toEqual(visible === 400 && reducedMotion === 'no-preference' ? ['total', 'small'] : []);
+      await page.unrouteAll();
+    }
+  });
+}
+
+test('hovering looks weaker than the selected button', async ({ page }) => {
+  const widget = await open(page, cases['first autumn']);
+  const color = (selector: string) => widget.locator(selector).evaluate((node) => getComputedStyle(node).backgroundColor);
+  const [selected, plain] = [await color('[data-view=days]'), await color('[data-view=months]')];
+  await widget.locator('[data-view=months]').hover();
+  expect([selected, plain]).not.toContain(await color('[data-view=months]'));
+  await widget.locator('[data-view=days]').hover();
+  expect(await color('[data-view=days]')).toBe(selected);
+  await widget.locator('[data-step="1"]').hover({ force: true });
+  expect(await color('[data-step="1"]')).toBe(plain);
+});
+
+test.describe('touch', () => {
+  test.use({ hasTouch: true });
+
+  test('a tap selects a day, a second one clears it', async ({ page }) => {
+    const widget = await open(page, cases['unfinished month'], { width: 358 });
+    const chart = widget.getByRole('slider');
+    const back = widget.getByRole('button', { name: 'Показать весь месяц' });
+    const day = widget.locator('.col').nth(4);
+    await day.tap();
+    await expect(chart).toHaveAttribute('aria-valuetext', /^5 декабря/);
+    await day.tap();
+    await expect(chart).toHaveAttribute('aria-valuetext', /^1\s?[–—]\s?\d+ декабря/);
+    await day.tap();
+    await back.tap();
+    await expect(chart).toHaveAttribute('aria-valuetext', /^1\s?[–—]\s?\d+ декабря/);
+    await expect(back).toHaveCount(0);
+  });
+});
+
+test('a selected day has a visible way back to the whole month', async ({ page }) => {
+  const days = Array.from({ length: 25 }, (_, index) => index + 1);
+  const data = { months: [{ month: '2026-12', kwh: 325, days }] };
+  for (const width of [288, 358, 740]) {
+    const widget = await open(page, data, { width });
+    const card = widget.locator('.card');
+    const chart = widget.getByRole('slider');
+    const back = widget.getByRole('button', { name: 'Показать весь месяц' });
+    const day = widget.locator('.col').nth(4);
+    const chosen = (text: RegExp) => expect(chart).toHaveAttribute('aria-valuetext', text);
+    const { height } = (await card.boundingBox())!;
+
+    // A preview under the mouse ends by itself and needs no button.
+    await day.hover();
+    await chosen(/^5 декабря/);
+    await expect(back).toHaveCount(0);
+    await day.click();
+    await expect(back).toBeVisible();
+    expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+    expect((await card.boundingBox())!.height).toBeCloseTo(height, 0);
+    expect(await problems(page, [...days, ...Array(6).fill(null)])).toEqual([]);
+    await back.click();
+    await chosen(/^1\s?[–—]\s?25 декабря/);
+    await expect(back).toHaveCount(0);
+
+    // The same day again, the empty part of the chart, the pressed view button and Escape do the same.
+    const clear = [() => day.click(), () => widget.locator('.col').last().click(), () => widget.locator('[data-view=days]').click(), () => chart.press('Escape')];
+    for (const action of clear) {
+      await day.click();
+      await page.mouse.move(0, 0);
+      await chosen(/^5 декабря/);
+      await action();
+      await page.mouse.move(0, 0);
+      await chosen(/^1\s?[–—]\s?25 декабря/);
+    }
+
+    // The button goes away after use, so the focus moves to the chart.
+    await chart.press('End');
+    await back.press('Enter');
+    await expect(chart).toBeFocused();
+    await chosen(/^1\s?[–—]\s?25 декабря/);
+    await page.unrouteAll();
+  }
 });
 
 test('pages a long history by twelve months and names the years', async ({ page }) => {
@@ -208,7 +392,10 @@ test('stays readable with the browser text enlarged', async ({ page }) => {
   for (const fontSize of ['150%', '200%']) {
     const widget = await open(page, data, { width: 358, fontSize });
     expect.soft(await problems(page, data.months.at(-1)!.days!), fontSize).toEqual([]);
+    const buttons = () => widget.locator('.views button').evaluateAll((all) => all.map((button) => button.getBoundingClientRect().width));
+    const before = await buttons();
     await widget.locator('[data-view=months]').click();
+    expect.soft(await buttons(), `${fontSize}: the buttons keep their size`).toEqual(before);
     expect.soft(await problems(page, data.months.slice(-12).map(({ kwh }) => kwh)), fontSize).toEqual([]);
     await page.unrouteAll();
   }
@@ -276,7 +463,7 @@ test('tells the owner of the site in the console what is wrong', async ({ page }
 
 test('compares only adjacent months', async ({ page }) => {
   const widget = await open(page, cases['month missing from the history']);
-  await expect(widget.locator('.detail')).toContainText('в сутки');
+  await expect(widget.locator('.detail')).toContainText('в день');
   await expect(widget.locator('.detail')).not.toContainText('%');
 });
 

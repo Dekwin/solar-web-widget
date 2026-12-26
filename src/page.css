@@ -1,12 +1,12 @@
 /* Reserves the widget's height on the page, so that late data does not move the text or an anchor.
    The numbers follow the styles in widget.ts: check them together. */
-solar-output[variant='compact'] { min-block-size: 5.9375rem; }
+solar-output[variant='compact'] { min-block-size: 6.1875rem; }
 solar-output:not([variant], :defined) { display: none; }
 @media (scripting: enabled) {
-  solar-output:not([variant], [hidden]) { display: grid; min-block-size: calc(var(--station, 19.3rem) + var(--note, 0rem)); }
+  solar-output:not([variant], [hidden]) { display: grid; min-block-size: calc(var(--station, 21.49rem) + var(--note, 0rem)); }
   solar-output[note] { --note: 1.75rem; }
-  @media (max-width: 36rem) { solar-output { --station: 20.7rem; } solar-output[note] { --note: 3.05rem; } }
-  @media (max-width: 23rem) { solar-output { --station: 24.86rem; } solar-output[note] { --note: 4.32rem; } }
+  @media (max-width: 36rem) { solar-output { --station: 22.85rem; } solar-output[note] { --note: 3.05rem; } }
+  @media (width < 24rem) { solar-output { --station: 27.325rem; } solar-output[note] { --note: 4.32rem; } }
   /* A card without the chart is as tall as its text. */
   solar-output:is([data-state='error'], [data-state='early']) { --station: 0rem; --note: 0rem; }
 }

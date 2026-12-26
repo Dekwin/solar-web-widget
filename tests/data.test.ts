@@ -1,14 +1,12 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { mock, test } from 'node:test';
+import { test } from 'node:test';
 import { parseSolarOutput } from '../src/data.ts';
 import { cases } from './cases.ts';
 
 const utc = (date: string) => new Date(`${date}T00:00:00Z`);
 const november: (number | null)[] = Array.from({ length: 30 }, (_, index) => index === 4 ? null : 3.1);
-
-mock.timers.enable({ apis: ['Date'], now: utc('2026-12-10') });
 
 test('complete months are accepted with and without daily values', () => {
   assert.deepEqual(parseSolarOutput({ months: [{ month: '2026-10', kwh: 240 }, { month: '2026-11', kwh: 96.1, days: november }] }), [
@@ -19,10 +17,9 @@ test('complete months are accepted with and without daily values', () => {
   assert.deepEqual(parseSolarOutput({ months: [] }), []);
 });
 
-test('an unfinished month is left out', () => {
-  const months = [{ month: '2026-11', kwh: 42 }, { month: '2026-12', kwh: 7 }];
-  assert.deepEqual(parseSolarOutput({ months }), parseSolarOutput({ months: months.slice(0, 1) }));
-  assert.deepEqual(parseSolarOutput({ months: months.slice(1) }), []);
+test('the last month may stop at the last day with data', () => {
+  const [, december] = parseSolarOutput({ months: [{ month: '2026-11', kwh: 42 }, { month: '2026-12', kwh: 7, days: [3, null, 4] }] });
+  assert.deepEqual(december, { start: utc('2026-12-01'), end: utc('2026-12-03'), kwh: 7, partial: true, days: [3, null, 4] });
 });
 
 test('the error names what is wrong', () => {
@@ -32,8 +29,9 @@ test('the error names what is wrong', () => {
     ...([
       [null, 'month: undefined'], [{ ...month, month: '2026-13' }, 'month: 2026-13'], [{ ...month, month: '2026-9' }, 'month: 2026-9'],
       ...['42', -1, null, 1e308].map((kwh) => [{ ...month, kwh }, 'kwh: 2026-11']),
-      ...[[1], '42', november.with(0, 1e308), november.with(0, -1)].map((days) => [{ ...month, days }, 'days: 2026-11']),
+      ...[[], '42', {}, [...november, 1], november.with(0, 1e308), november.with(0, -1)].map((days) => [{ ...month, days }, 'days: 2026-11']),
     ] as [unknown, string][]).map(([item, text]): [unknown, string] => [{ months: [item] }, text]),
+    [{ months: [{ ...month, days: [1] }, { month: '2026-12', kwh: 1 }] }, 'days: 2026-11'],
     [{ months: [month, month] }, 'order: 2026-11'],
     [{ months: [month, { month: '2026-10', kwh: 1 }] }, 'order: 2026-10'],
   ];
@@ -46,7 +44,6 @@ test('fields added by a later sender are ignored', () => {
 });
 
 test('every display case is valid data', () => {
-  mock.timers.setTime(+utc('2031-01-01'));
   for (const [name, data] of Object.entries(cases)) assert.equal(parseSolarOutput(data).length, data.months.length, name);
 });
 
