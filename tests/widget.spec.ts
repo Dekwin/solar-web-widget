@@ -265,6 +265,24 @@ test('nothing moves when another day, month or view is chosen', async ({ page })
   }
 });
 
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`only late numbers of the compact card fade in, motion: ${reducedMotion}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion });
+    // The browser's own paint time varies from run to run, so the test sets how long the page has been visible.
+    for (const visible of [undefined, 20, 400]) {
+      await page.addInitScript((time) => {
+        performance.getEntriesByName = () => time === undefined ? [] : [{ startTime: performance.now() - time } as PerformanceEntry];
+      }, visible);
+      const widget = await open(page, cases['first autumn'], { attributes: 'variant="compact"' });
+      await expect(widget.locator('.total')).toBeVisible();
+      const animated = await widget.evaluate((host) => [...host.shadowRoot!.querySelectorAll('*')]
+        .filter((node) => getComputedStyle(node).animationName !== 'none').map((node) => node.className || node.localName));
+      expect(animated, `${visible}`).toEqual(visible === 400 && reducedMotion === 'no-preference' ? ['total', 'small'] : []);
+      await page.unrouteAll();
+    }
+  });
+}
+
 test('hovering looks weaker than the selected button', async ({ page }) => {
   const widget = await open(page, cases['first autumn']);
   const color = (selector: string) => widget.locator(selector).evaluate((node) => getComputedStyle(node).backgroundColor);

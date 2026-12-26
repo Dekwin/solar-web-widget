@@ -77,6 +77,8 @@ slot,.label,.caption,.tick,.axis,.facts dt,.facts small{color:var(--c-muted);fon
 .compact .sun{width:clamp(1.25rem,30cqi - 4rem,2rem);height:auto}
 .compact .go{grid-column:3;color:var(--c-accent)}
 .compact .total{grid-column:2;font-weight:700;font-size:1.25rem;line-height:1.2}
+@media(prefers-reduced-motion:no-preference){.late .total,.late>small{animation:appear .2s}}
+@keyframes appear{from{opacity:0}}
 :focus-visible{outline:2px solid var(--c-accent);outline-offset:3px}
 @media(hover:hover) and (pointer:fine){.name a:hover{text-decoration:underline}.compact:hover,.retry:hover{background:var(--tint)}.nav button:enabled:hover,.views [aria-pressed=false]:hover{background:color-mix(in srgb,var(--c-text) 8%,#0000)}}`;
 
@@ -197,7 +199,10 @@ class SolarOutput extends HTMLElement {
   #renderCompact(root: ShadowRoot) {
     const link = this.querySelector('a');
     const month = this.#months.at(-1)!;
-    root.innerHTML = `<a class="card compact" href="${escape(link?.getAttribute('href'))}">${icon(sun, 'sun')}
+    // Numbers that come after the page is already visible fade in; cached ones are simply there.
+    const [paint] = performance.getEntriesByName('first-contentful-paint');
+    const late = paint && performance.now() - paint.startTime > 100 ? ' late' : '';
+    root.innerHTML = `<a class="card compact${late}" href="${escape(link?.getAttribute('href'))}">${icon(sun, 'sun')}
 <span class="name">${escape(link?.textContent?.trim())}</span>
 <span class="total">${this.#number(month.kwh)} <small>${this.#text.unit}</small></span>
 <small>${this.#text.output.replace('{n}', this.#period(month))}</small>${icon(arrow, 'go')}</a>`;
