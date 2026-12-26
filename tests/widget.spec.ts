@@ -255,10 +255,13 @@ test('opens on the newest month even if only older ones have days', async ({ pag
 });
 
 test('tells the owner of the site in the console what is wrong', async ({ page }) => {
-  const message = page.waitForEvent('console', (entry) => entry.type() === 'error');
+  // Recorded in the page: browsers format console messages differently and add their own.
+  await page.addInitScript(() => {
+    console.error = (error) => { document.documentElement.dataset.error = `${error}`; };
+  });
   const widget = await open(page, '{"months":[{"month":"2026-11","kwh":"98"}]}', { lang: 'en' });
   await expect(widget).toContainText('Could not load the station data.');
-  expect((await message).text()).toContain('solar-output: wrong kwh: 2026-11');
+  await expect(page.locator('html')).toHaveAttribute('data-error', 'Error: solar-output: wrong kwh: 2026-11');
 });
 
 test('compares only adjacent months', async ({ page }) => {
