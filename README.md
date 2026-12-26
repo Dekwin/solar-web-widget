@@ -5,6 +5,8 @@
 
 Show how much energy your home solar power system makes, on your own website. The widget reads one small file with the numbers, so you need no database, no account and no public access to your home.
 
+It works on any web page: a personal site, a screen in an office or a school, the site of a solar installer, or a page that you embed by its link in another service.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/full-dark.png">
   <img src="docs/images/full-light.png" width="740" alt="Card titled Cabin roof: 98.0 kWh in November 2026, a bar chart of the output per day, the daily record and the total">
@@ -116,7 +118,7 @@ For anything else, [open an issue](https://github.com/Dekwin/solar-web-widget/is
 The widget shows completed months only. These ideas are open for discussion, without a plan or dates; please open an issue first:
 
 - Today and the current month, off by default and with a warning: such numbers can show whether somebody is at home.
-- Consumption and battery.
+- Battery, and other meters such as consumption, water or gas.
 
 If you need live values now, look at [HArvest](https://sfox38.github.io/HArvest/) for Home Assistant or at [shared dashboards in Grafana](https://grafana.com/docs/grafana/latest/visualizations/dashboards/share-dashboards-panels/shared-dashboards/).
 
