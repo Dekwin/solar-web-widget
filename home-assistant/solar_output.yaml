@@ -12,8 +12,7 @@ automation:
   - id: solar_output_push
     alias: "Website - solar output"
     mode: single
-    # Only completed months are sent: a total that grows every day would reveal when the house is empty.
-    # The other runs resend the same numbers in case the connection failed.
+    # The first run of the day sends the new numbers, the others repeat them in case the connection failed.
     triggers:
       - trigger: time_pattern
         hours: "/6"
@@ -23,14 +22,21 @@ automation:
       solar_entity: sensor.CHANGE_ME
       # First month to send. It needs a reading on the last day of the month before.
       since: "2026-01-01"
-      yesterday: "{{ (today_at('00:00') - timedelta(days=1)).strftime('%Y-%m-%d') }}"
+      # How fresh the numbers are: "month" sends completed months only, 1 also the current one through yesterday, 7 the same a week late.
+      # A total that grows every day can show when nobody is at home.
+      publish_delay: month
+      # Last day to send. Anything but a positive number of days means the end of the last completed month.
+      until: >-
+        {% set today = today_at('00:00') %}
+        {% set days = publish_delay | int(0) %}
+        {{ (today - timedelta(days=days) if days > 0 else today.replace(day=1) - timedelta(days=1)).strftime('%Y-%m-%d') }}
     actions:
       - action: recorder.get_statistics
         data:
           statistic_ids: "{{ solar_entity }}"
           # The day before is included so that the first month can have a known opening reading.
           start_time: "{{ (strptime(since, '%Y-%m-%d') - timedelta(days=1)).strftime('%Y-%m-%d') }} 00:00:00"
-          end_time: "{{ yesterday }} 00:00:00"
+          end_time: "{{ until }} 00:00:00"
           period: day
           types: change
           units:
@@ -48,12 +54,14 @@ automation:
                 'previous_day': previous.day if previous else none,
                 'after_gap': not previous or previous.day != before}] %}
             {% endfor %}
-            {% set current = today_at('00:00').replace(day=1) %}
-            {% for month in ns.days | map(attribute='day') | map('truncate', 7, true, '', 0) | unique if since[:7] <= month < current.strftime('%Y-%m') %}
+            {% set current = (strptime(until, '%Y-%m-%d') + timedelta(days=1)).replace(day=1) %}
+            {% for month in ns.days | map(attribute='day') | map('truncate', 7, true, '', 0) | unique if since[:7] <= month <= until[:7] %}
               {% set rows = ns.days | selectattr('day', 'match', month) | list %}
               {% set first = strptime(month ~ '-01', '%Y-%m-%d') %}
               {% set opening = (first - timedelta(days=1)).strftime('%Y-%m-%d') %}
-              {% set closing = (first + timedelta(days=31)).replace(day=1) - timedelta(days=1) %}
+              {# An unfinished month ends with the latest reading. #}
+              {% set closing = (first + timedelta(days=31)).replace(day=1) - timedelta(days=1)
+                if month < current.strftime('%Y-%m') else strptime((rows | last).day, '%Y-%m-%d') %}
               {# A gap within a month is covered by the next change; a gap across a boundary makes the total unknown. #}
               {% if (rows | first).previous_day == opening and (rows | last).day == closing.strftime('%Y-%m-%d')
                     and not (rows | selectattr('kwh', 'lt', 0) | list) %}

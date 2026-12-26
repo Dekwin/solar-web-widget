@@ -120,7 +120,10 @@ for (const [name, data] of Object.entries(cases)) {
       const earlier = widget.locator('[data-step="-1"]');
       const withDays = data.months.filter(({ days }) => days?.some((value) => value !== null));
       if (withDays.length) {
-        await check('days', withDays.at(-1)!.days!);
+        const { month, days } = withDays.at(-1)!;
+        // An unfinished month keeps empty places for the days to come.
+        const length = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5), 0)).getUTCDate();
+        await check('days', Array.from({ length }, (_, index) => days![index] ?? null));
         await shoot('days');
         await widget.locator('[data-view=months]').click();
       }
@@ -173,6 +176,37 @@ test('opens on the latest complete month and follows mouse, keys and buttons', a
   await selected('ноябрь 2026: 96,1 кВт·ч');
   await expect(widget).toContainText('в среднем 3,2 в сутки');
   await expect(widget.getByRole('button', { name: 'Следующий месяц' })).toBeDisabled();
+});
+
+test('names an unfinished month by its days and does not compare it with a whole one', async ({ page }) => {
+  const { months } = cases['unfinished month'];
+  const data = { months: months.with(-1, { ...months.at(-1)!, kwh: 50 }) };
+  for (const [lang, period, average] of [
+    ['ru', '1–25 декабря 2026', 'в среднем 2,0 в сутки'],
+    ['en', 'December 1 – 25, 2026', '2.0 per day on average'],
+    ['uk', '1–25 грудня 2026', 'у середньому 2,0 на добу'],
+  ]) {
+    const widget = await open(page, data, { lang });
+    const chart = widget.getByRole('slider');
+    await expect(widget.locator('.date')).toHaveText(period);
+    await expect(widget.locator('.detail')).toHaveText(average);
+    await expect(widget.locator('.partial')).toHaveCount(0);
+    // The empty places of the days to come cannot be chosen.
+    await widget.locator('.col').last().click();
+    await expect(widget.locator('.date')).toHaveText(period);
+    await chart.press('End');
+    await expect(widget.locator('.date')).toHaveText(/^(25 |December 25$)/);
+    await chart.press('ArrowRight');
+    await expect(widget.locator('.date')).toHaveText(/^(25 |December 25$)/);
+    await widget.locator('[data-view=months]').click();
+    await expect(widget.locator('.date')).toHaveText(period);
+    await expect(widget.locator('.detail')).toHaveText(average);
+    await expect(widget.locator('.col').last().locator('.partial')).toHaveCount(1);
+    await expect(widget.locator('.partial')).toHaveCount(1);
+    await page.unrouteAll();
+    await expect((await open(page, data, { lang, attributes: 'variant="compact"' })).locator('.card')).toContainText(period);
+    await page.unrouteAll();
+  }
 });
 
 test('pages a long history by twelve months and names the years', async ({ page }) => {

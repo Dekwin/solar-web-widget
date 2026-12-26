@@ -6,7 +6,7 @@ export const solarTexts = {
     bestDay: 'Рекорд за день', total: 'Всего с {n}',
     earlier: 'Предыдущий месяц', later: 'Следующий месяц', chart: 'Выработка', output: 'Выработка за {n}',
     error: 'Не удалось загрузить данные станции.', retry: 'Повторить',
-    early: 'Данные накапливаются. График появится, когда закончится первый месяц.',
+    early: 'Данные накапливаются. График появится позже.',
     stale: 'Новые данные временно не поступают. Показаны последние полученные.',
   },
   en: {
@@ -15,7 +15,7 @@ export const solarTexts = {
     bestDay: 'Daily record', total: 'Total since {n}',
     earlier: 'Previous month', later: 'Next month', chart: 'Solar generation', output: 'Generated: {n}',
     error: 'Could not load the station data.', retry: 'Try again',
-    early: 'Data is being collected. The chart will appear when the first month ends.',
+    early: 'Data is being collected. The chart will appear later.',
     stale: 'New data is temporarily unavailable. Showing the latest received.',
   },
   uk: {
@@ -24,7 +24,7 @@ export const solarTexts = {
     bestDay: 'Рекорд за день', total: 'Усього з {n}',
     earlier: 'Попередній місяць', later: 'Наступний місяць', chart: 'Виробіток', output: 'Виробіток за {n}',
     error: 'Не вдалося завантажити дані станції.', retry: 'Повторити',
-    early: 'Дані накопичуються. Графік з’явиться, коли закінчиться перший місяць.',
+    early: 'Дані накопичуються. Графік з’явиться пізніше.',
     stale: 'Нові дані тимчасово не надходять. Показано останні отримані.',
   },
 };

@@ -23,6 +23,13 @@ export function history(first: string, last: string, peak = 32, change: (date: s
   return { months };
 }
 
+/** The same history whose last month has data only up to the given day. */
+const until = (day: number, { months }: Payload): Payload => {
+  const { month, days } = months.at(-1)!;
+  const known = days!.slice(0, day);
+  return { months: months.with(-1, { month, kwh: round(known.reduce<number>((sum, kwh) => sum + (kwh ?? 0), 0)), days: known }) };
+};
+
 const withoutDays = ({ months }: Payload): Payload => ({ months: months.map(({ month, kwh }) => ({ month, kwh })) });
 
 export const cases: Record<string, Payload> = {
@@ -40,5 +47,9 @@ export const cases: Record<string, Payload> = {
   'first month after a month of snow': history('2026-11', '2027-02', 32, (date, kwh) => date.startsWith('2027-01') ? 0 : kwh),
   'one sunny day among dark ones': history('2026-10', '2026-11', 32, (date, kwh) => date === '2026-11-18' ? 41.7 : round(kwh / 30)),
   'balcony panel': history('2026-05', '2026-11', 1.4),
+  'unfinished month': until(25, history('2026-09', '2026-12')),
+  'first day of a month': until(1, history('2026-09', '2027-01')),
+  'only an unfinished month': until(9, history('2026-09', '2026-09')),
+  'unfinished month after several years': until(28, history('2026-09', '2030-09')),
   'farm': history('2025-01', '2027-07', 5200),
 };

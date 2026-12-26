@@ -1,6 +1,6 @@
 {
   "name": "solar-web-widget",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Embeddable solar energy widget for websites. One JSON file, no backend. Works with Home Assistant.",
   "keywords": [
     "solar",

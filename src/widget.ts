@@ -9,7 +9,8 @@ const css = `
 .name,.name a,.views,.row,.nav,.chart,.col,.mark,.axis,.facts,.note,.error{display:flex}
 .card{border:1px solid var(--edge);border-radius:var(--radius-md,.5rem);background:var(--soft);padding:1.25rem}
 a{color:inherit;text-decoration:none}
-.name,.name a{align-items:center;gap:.375rem;font-weight:600}
+.name,.name a{align-items:center;gap:.375rem}
+.name,.facts dd,.axis .on,.retry{font-weight:600}
 .name a{margin-block:-.7rem;padding-block:.7rem;position:relative}
 .name a svg{color:var(--c-accent)}
 svg{flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round}
@@ -17,7 +18,7 @@ svg{flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:rou
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:2.75rem}
 .views,.retry{border:1px solid var(--c-muted);border-radius:.5rem}
 .row{display:contents;flex-wrap:wrap;width:100%;align-items:baseline;column-gap:.25rem}
-.views{white-space:nowrap;order:1;margin-top:.5rem}
+.views{white-space:nowrap;order:1}
 .views button{padding:0 .5rem;font-size:.9375rem;border-radius:7px}
 .views [aria-pressed=true]{background:var(--tint);font-weight:600}
 .summary{display:grid;justify-items:start}
@@ -39,6 +40,7 @@ slot{display:block}
 .on .amount{z-index:1;padding-inline:3px;background:var(--soft);font-weight:600}
 .bar{flex:none;width:100%;max-width:2.5rem;min-height:2px;border:1px solid var(--sun);border-radius:3px 3px 0 0;background:var(--sun);forced-color-adjust:none}
 .selected :not(.on)>.bar{background:color-mix(in srgb,var(--sun) 50%,var(--c-bg))}
+.chart .partial{border-style:dashed;background:none}
 .days .col{padding-inline:1px}
 .days .bar{border:0}
 .axis{border-top:1px solid var(--edge);padding-top:.25rem}
@@ -49,16 +51,16 @@ slot{display:block}
 .tick{position:absolute;bottom:-.6em;padding-inline-end:.25rem;background:var(--soft)}
 .days+.axis :first-child{justify-content:start}
 .days+.axis :last-child{justify-content:end}
-.axis .on{color:var(--c-text);font-weight:600}
+.axis .on{color:var(--c-text)}
 .note svg{margin-top:.125rem}
-.facts{gap:.25rem 1.5rem;margin-top:.5rem;padding-top:.5rem;border-top:1px solid var(--edge)}
+.facts{gap:.25rem 1.5rem;padding-top:.5rem;border-top:1px solid var(--edge)}
 .facts div{flex:auto}
 .axis,slot,.facts dt,.facts small,.compact small{color:var(--c-muted);font-size:.8125rem}
-.facts dd{font-weight:600}
-.message{margin-top:.5rem;font-size:.9375rem}
+.message{font-size:.9375rem}
 .error{flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem 1rem}
-.retry{padding:0 1rem;background:var(--c-bg);font-weight:600}
-.note{gap:.5rem;margin-top:.5rem}
+.retry{padding:0 1rem;background:var(--c-bg)}
+.note{gap:.5rem}
+.views,.facts,.message,.note{margin-top:.5rem}
 @container(width<34rem){.facts{gap:.5rem;margin-top:.25rem}.facts dt,.facts small{font-size:.75rem}.full{padding:.75rem 1rem}.summary{margin:.25rem 0 .5rem}.chart{height:4.25rem}}
 @container(width<=20.9rem){.facts div+div{display:none}}
 @container(20.9rem<width<34rem){.row{display:flex}.row+.row{margin-top:.25rem}.views{margin:0;align-self:center}.value{order:-1}.nav{flex:1 1 10rem}.row slot{flex:1;text-align:end}}
@@ -88,7 +90,7 @@ let library: Record<string, SolarTexts>;
 
 class SolarOutput extends HTMLElement {
   #months: SolarMonth[] = [];
-  #view: 'months' | 'days' = 'months';
+  #byDay = false;
   #month = 0;
   /** Position of the selected bar; -1 in the days view stands for the whole month. */
   #index = 0;
@@ -176,8 +178,14 @@ class SolarOutput extends HTMLElement {
     return new Intl.DateTimeFormat(this.#lang, { timeZone: 'UTC', ...options });
   }
 
-  #period({ start }: SolarMonth) {
-    return `${this.#date({ month: 'long' }).format(start)} ${year(start)}`;
+  /** Days with their month. Russian and Ukrainian add "г." or "р." to a year, which is not needed here. */
+  #days(start: Date | number, end: Date | number, withYear: boolean) {
+    return this.#date({ ...dayAndMonth, year: withYear ? 'numeric' : undefined }).formatRange(start, end).replace(/\s[гр]\.$/, '');
+  }
+
+  /** An unfinished month is named by the days that it covers. */
+  #period({ start, end, partial }: SolarMonth) {
+    return partial ? this.#days(start, end, true) : `${this.#date({ month: 'long' }).format(start)} ${year(start)}`;
   }
 
   #renderCompact(root: ShadowRoot) {
@@ -190,8 +198,8 @@ class SolarOutput extends HTMLElement {
   }
 
   #dayAndMonth(start: Date, index: number) {
-    const date = this.#date(dayAndMonth).format(new Date(start).setUTCDate(index + 1));
-    return this.#isLong() ? `${date} ${year(start)}` : date;
+    const date = new Date(start).setUTCDate(index + 1);
+    return this.#days(date, date, this.#isLong());
   }
 
   /** A history longer than a year is paged by 12 months and names the years. */
@@ -220,7 +228,7 @@ class SolarOutput extends HTMLElement {
 
   #renderFull(root: ShadowRoot) {
     const text = this.#text;
-    // The next month is due right after its last day; a few days more mean that the sender has stopped.
+    // Longer than any month: whether the file grows by days or by months, the sender has stopped.
     const stale = Date.now() - +this.#months.at(-1)!.end > 35 * 864e5;
     const note = escape(this.getAttribute('note'));
     root.innerHTML = this.#card(`<div class="main"><div class="summary"><div class="row">${specs}<p class="value"></p></div><div class="row"><div class="nav"><button data-step="-1" aria-label="${text.earlier}">${icon('m15 6-6 6 6 6')}</button><p class="date"></p>
@@ -233,10 +241,9 @@ class SolarOutput extends HTMLElement {
       const button = (target as Element).closest('button');
       if (!button) return;
       const { view, step = '0' } = button.dataset;
-      if (view === this.#view) return;
-      const month = this.#month + +step;
-      if ((view ?? this.#view) === 'months') this.#showMonths(month);
-      else this.#showDays(month);
+      const byDay = view ? view === 'days' : this.#byDay;
+      if (view && byDay === this.#byDay) return;
+      this.#show(this.#month + +step, byDay);
     };
     const chart = this.#find('.chart');
     const pick = ({ clientX }: PointerEvent) => {
@@ -268,27 +275,19 @@ class SolarOutput extends HTMLElement {
       this.#select(index);
     };
     // The newest month comes first, even if only older ones have days.
-    if (this.#months[this.#month].days) this.#showDays(this.#month);
-    else this.#showMonths(this.#month);
+    this.#show(this.#month, !!this.#months[this.#month].days);
   }
 
-  #showMonths(month: number) {
-    this.#view = 'months';
-    this.#month = month;
-    this.#index = month - this.#page()[0];
-    this.#draw();
-  }
-
-  #showDays(month: number) {
-    this.#view = 'days';
+  #show(month: number, byDay: boolean) {
+    this.#byDay = byDay;
     // A month may have no days, so fall back to the latest month that does.
-    this.#month = this.#months[month].days ? month : this.#months.findLastIndex(({ days }) => days);
-    this.#index = -1;
+    this.#month = !byDay || this.#months[month].days ? month : this.#months.findLastIndex(({ days }) => days);
+    this.#index = byDay ? -1 : month - this.#page()[0];
     this.#draw();
   }
 
   #first() {
-    return this.#view === 'days' ? -1 : 0;
+    return this.#byDay ? -1 : 0;
   }
 
   /** Bounds of the 12 months, counted back from the latest one, that hold the current month. */
@@ -299,19 +298,19 @@ class SolarOutput extends HTMLElement {
   }
 
   #values() {
-    return this.#view === 'months' ? this.#months.slice(...this.#page()).map(({ kwh }) => kwh) : this.#months[this.#month].days!;
+    return this.#byDay ? this.#months[this.#month].days! : this.#months.slice(...this.#page()).map(({ kwh }) => kwh);
   }
 
   #select(index: number) {
     if (index === this.#index || index < this.#first() || index >= 0 && this.#values()[index] == null) return;
-    if (this.#view === 'months') this.#month += index - this.#index;
+    if (!this.#byDay) this.#month += index - this.#index;
     this.#index = index;
     this.#update();
   }
 
   #draw() {
     const values = this.#values();
-    const byMonth = this.#view === 'months';
+    const byMonth = !this.#byDay;
     const shown = this.#months.slice(...this.#page());
     const few = byMonth && values.length < 7;
     // Math.max counts missing days as zeros.
@@ -325,11 +324,11 @@ class SolarOutput extends HTMLElement {
     const markDate = this.#date(byMonth ? { month: few ? 'short' : 'narrow' } : { day: 'numeric', month: 'short' });
     const chart = this.#find('.chart');
     chart.className = `chart ${byMonth ? '' : 'days'} ${few ? 'few' : 'scale'}`;
-    chart.replaceChildren(...values.map((value) => {
+    chart.replaceChildren(...values.map((value, index) => {
       const column = element('col');
       // A missing day stays an empty column, unlike a real zero.
       if (value === null) return column;
-      const bar = element('bar');
+      const bar = element(byMonth && shown[index].partial ? 'bar partial' : 'bar');
       bar.style.height = height(value);
       column.append(element('amount', this.#number(value, byMonth ? 0 : 1)), bar);
       return column;
@@ -360,14 +359,14 @@ class SolarOutput extends HTMLElement {
   }
 
   #update() {
-    const byDay = this.#view === 'days';
+    const byDay = this.#byDay;
     const month = this.#months[this.#month];
     const previous = this.#months[this.#month - 1];
     const whole = this.#index < 0;
     let value = month.kwh;
     let date = this.#period(month);
     let detail = this.#text.average.replace('{n}', this.#number(value / month.end.getUTCDate()));
-    if (whole && previous?.kwh && +previous.end + 864e5 === +month.start) {
+    if (whole && !month.partial && previous?.kwh && +previous.end + 864e5 === +month.start) {
       const change = (value / previous.kwh - 1).toLocaleString(this.#lang, { style: 'percent', signDisplay: 'exceptZero' });
       detail = this.#text.change.replace('{n}', change.replace('-', '−'));
     } else if (byDay && !whole) {
@@ -384,7 +383,7 @@ class SolarOutput extends HTMLElement {
     }
     for (const button of this.#items('button') as HTMLButtonElement[]) {
       const { view, step } = button.dataset;
-      if (view) button.ariaPressed = `${view === this.#view}`;
+      if (view) button.ariaPressed = `${(view === 'days') === byDay}`;
       else {
         const next = this.#months[this.#month + +step!];
         button.disabled = !(byDay ? next?.days : next);

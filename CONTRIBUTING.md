@@ -33,7 +33,7 @@ Copy the `en` entry in [`src/texts.ts`](src/texts.ts), change its key to the lan
 ## What fits the project
 
 - One small web component without dependencies that reads one JSON file.
-- Completed months only: fresher numbers can show when nobody is at home.
+- The widget only checks and shows the file. What to publish and how late is up to the sender, and the safe choice is the default: fresh numbers can show when nobody is at home.
 - Clear text on a phone, with a keyboard and with a screen reader, in light and dark themes.
 
 Never put real tokens, addresses, entity IDs or station serial numbers into an issue, a test or a screenshot.
