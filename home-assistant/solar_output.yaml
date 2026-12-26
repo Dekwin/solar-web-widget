@@ -21,14 +21,15 @@ automation:
     variables:
       # Cumulative generation sensor selected in the Energy dashboard.
       solar_entity: sensor.CHANGE_ME
-      # First full month of this sensor's statistics.
+      # First month to send. It needs a reading on the last day of the month before.
       since: "2026-01-01"
       yesterday: "{{ (today_at('00:00') - timedelta(days=1)).strftime('%Y-%m-%d') }}"
     actions:
       - action: recorder.get_statistics
         data:
           statistic_ids: "{{ solar_entity }}"
-          start_time: "{{ since }} 00:00:00"
+          # The day before is included so that the first month can have a known opening reading.
+          start_time: "{{ (strptime(since, '%Y-%m-%d') - timedelta(days=1)).strftime('%Y-%m-%d') }} 00:00:00"
           end_time: "{{ yesterday }} 00:00:00"
           period: day
           types: change
@@ -38,24 +39,32 @@ automation:
       - variables:
           payload: >-
             {% set ns = namespace(days=[], months=[]) %}
-            {% for row in result.statistics.get(solar_entity, []) if is_number(row.change) and row.change >= 0 %}
+            {% for row in result.statistics.get(solar_entity, []) if row.change is defined and is_number(row.change) %}
               {% set start = row.start | as_datetime | as_local %}
               {# The first reading after an outage holds several days: it counts in the month, not as a day. #}
               {% set before = (start - timedelta(hours=12)).strftime('%Y-%m-%d') %}
+              {% set previous = ns.days | last | default(none) %}
               {% set ns.days = ns.days + [{'day': start.strftime('%Y-%m-%d'), 'kwh': row.change,
-                'after_gap': ns.days | length > 0 and (ns.days | last).day != before}] %}
+                'previous_day': previous.day if previous else none,
+                'after_gap': not previous or previous.day != before}] %}
             {% endfor %}
             {% set current = today_at('00:00').replace(day=1) %}
-            {% for month in ns.days | map(attribute='day') | map('truncate', 7, true, '', 0) | unique if month < current.strftime('%Y-%m') %}
+            {% for month in ns.days | map(attribute='day') | map('truncate', 7, true, '', 0) | unique if since[:7] <= month < current.strftime('%Y-%m') %}
               {% set rows = ns.days | selectattr('day', 'match', month) | list %}
-              {% set next = (strptime(month ~ '-01', '%Y-%m-%d') + timedelta(days=31)).replace(day=1) %}
-              {% set month_days = namespace(list=[]) %}
-              {% for number in range(1, (next - timedelta(days=1)).day + 1) %}
-                {% set day = '%s-%02d' | format(month, number) %}
-                {% set values = rows | selectattr('day', 'eq', day) | rejectattr('after_gap') | map(attribute='kwh') | map('round', 1) | list %}
-                {% set month_days.list = month_days.list + [values | first if values else none] %}
-              {% endfor %}
-              {% set ns.months = ns.months + [{'month': month, 'kwh': rows | sum(attribute='kwh') | round(1), 'days': month_days.list}] %}
+              {% set first = strptime(month ~ '-01', '%Y-%m-%d') %}
+              {% set opening = (first - timedelta(days=1)).strftime('%Y-%m-%d') %}
+              {% set closing = (first + timedelta(days=31)).replace(day=1) - timedelta(days=1) %}
+              {# A gap within a month is covered by the next change; a gap across a boundary makes the total unknown. #}
+              {% if (rows | first).previous_day == opening and (rows | last).day == closing.strftime('%Y-%m-%d')
+                    and not (rows | selectattr('kwh', 'lt', 0) | list) %}
+                {% set month_days = namespace(list=[]) %}
+                {% for number in range(1, closing.day + 1) %}
+                  {% set day = '%s-%02d' | format(month, number) %}
+                  {% set values = rows | selectattr('day', 'eq', day) | rejectattr('after_gap') | map(attribute='kwh') | map('round', 1) | list %}
+                  {% set month_days.list = month_days.list + [values | first if values else none] %}
+                {% endfor %}
+                {% set ns.months = ns.months + [{'month': month, 'kwh': rows | sum(attribute='kwh') | round(1), 'days': month_days.list}] %}
+              {% endif %}
             {% endfor %}
             {% set last = ns.days | last | default(none) %}
             {{ {'months': ns.months}

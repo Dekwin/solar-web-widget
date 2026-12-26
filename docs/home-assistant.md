@@ -53,7 +53,7 @@ handle /data/solar.json {
 awk '{print "example.com", $1, $2}' /etc/ssh/ssh_host_ed25519_key.pub
 ```
 
-**5. Home Assistant.** Copy [`home-assistant/solar_output.yaml`](../home-assistant/solar_output.yaml) to your [packages](https://www.home-assistant.io/docs/configuration/packages/) directory. Replace `example.com`, `sensor.CHANGE_ME` and `since`, which must be the first full month of the sensor's statistics. Check the configuration and restart Home Assistant.
+**5. Home Assistant.** Copy [`home-assistant/solar_output.yaml`](../home-assistant/solar_output.yaml) to your [packages](https://www.home-assistant.io/docs/configuration/packages/) directory. Replace `example.com`, `sensor.CHANGE_ME` and `since`, the first month to send. A month is sent only if the sensor has readings on its last day and on the last day of the month before, so the month in which the sensor was added is skipped. Check the configuration and restart Home Assistant.
 
 **6. First run.** Run the automation "Website - solar output" by hand and compare `/var/lib/solar-output/data/solar.json` on the server with the Energy dashboard. Then add the widget with `data-url="/data/solar.json"`.
 
@@ -72,6 +72,8 @@ If the numbers cannot be sent, Home Assistant shows a notification with an exit 
 
 **A gap in the chart after an outage.** The first reading after an outage holds several days, so it counts in the month but not as a day. If the sensor repeated its old value during the outage instead, correct the jump in the statistics list of the developer tools.
 
-**The counter was reset.** A `total_increasing` sensor handles this itself. For other sensors, the day of the reset is left out.
+**A month is missing.** The sensor had no reading on the last day of that month or of the month before, so the exact total is unknown.
+
+**The counter was reset.** A `total_increasing` sensor handles this itself. For other sensors, the month of the reset is left out if its statistics contain a negative change.
 
 **A new inverter.** Give the new sensor the old `entity_id`, and the statistics will continue.
