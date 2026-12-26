@@ -11,7 +11,7 @@ npm ci
 npm start
 ```
 
-Open the address that the command prints. The demo page uses made-up numbers; reload it after each change.
+Open the address that the command prints. The demo page uses sample data; reload it after each change.
 
 ## Before a pull request
 

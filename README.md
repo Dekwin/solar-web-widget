@@ -3,7 +3,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Version](https://img.shields.io/github/package-json/v/Dekwin/solar-web-widget)](package.json)
 
-Show how much energy your home solar power system makes, on your own website. The widget reads one small file with the numbers, so you need no database, no account and no public access to your home.
+An embeddable solar energy widget for your website. It reads daily and monthly totals from one JSON file: no database, no backend, no access to your home network. [Home Assistant](docs/home-assistant.md) can keep the file up to date.
 
 It works on any web page: a personal site, a screen in an office or a school, the site of a solar installer, or a page that you embed by its link in another service.
 
@@ -14,7 +14,7 @@ It works on any web page: a personal site, a screen in an office or a school, th
 
 ## Quick start
 
-### 1. Paste this into your page
+### 1. Add the widget to your page
 
 ```html
 <script type="module" src="https://cdn.jsdelivr.net/gh/Dekwin/solar-web-widget@v0.1.0/dist/solar-output.js"
@@ -23,9 +23,9 @@ It works on any web page: a personal site, a screen in an office or a school, th
 <solar-output data-url="https://cdn.jsdelivr.net/gh/Dekwin/solar-web-widget@v0.1.0/examples/solar.json"></solar-output>
 ```
 
-You will see a chart with made-up numbers, like in the pictures here. They end in November 2026, so later the card also says that new data is unavailable. Your own up-to-date numbers remove this line.
+The example uses sample data through November 2026. Replace it with your own data to show what your system generates.
 
-### 2. Show your own numbers
+### 2. Use your own data
 
 Create a file named `solar.json` with the output of each completed month in kWh:
 

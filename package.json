@@ -1,7 +1,7 @@
 {
   "name": "solar-web-widget",
   "version": "0.1.0",
-  "description": "Web component that shows the monthly and daily output of a home solar power system on any website, from one JSON file.",
+  "description": "Embeddable solar energy widget for websites. One JSON file, no backend. Works with Home Assistant.",
   "keywords": [
     "solar",
     "photovoltaic",
