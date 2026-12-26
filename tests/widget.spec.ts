@@ -161,6 +161,10 @@ test('opens on the latest complete month and follows mouse, keys and buttons', a
   await day(11).click();
   await page.mouse.move(0, 0);
   await selected('12 ноября: 9,3 кВт·ч');
+  // A day without a reading says so, unlike a day with zero output.
+  await chart.press('ArrowRight');
+  await selected('13 ноября: Нет данных');
+  await expect(widget.locator('.value')).toHaveText('Нет данных');
   await chart.press('ArrowRight');
   await selected('14 ноября: 3,1 кВт·ч');
   await chart.press('Home');
@@ -174,7 +178,7 @@ test('opens on the latest complete month and follows mouse, keys and buttons', a
   await expect(widget.getByRole('button', { name: 'Предыдущий месяц' })).toBeDisabled();
   await chart.press('End');
   await selected('ноябрь 2026: 96,1 кВт·ч');
-  await expect(widget).toContainText('в среднем 3,2 в сутки');
+  await expect(widget).toContainText('В среднем 3,2 кВт·ч в день');
   await expect(widget.getByRole('button', { name: 'Следующий месяц' })).toBeDisabled();
 });
 
@@ -183,9 +187,9 @@ test('names an unfinished month by its days and does not compare it with a whole
   const data = { months: months.with(-1, { ...months.at(-1)!, kwh: 50 }) };
   for (const [lang, period, average] of [
     // Browsers put different dashes and spaces into a range of dates.
-    ['ru', /1\s?[–—]\s?25 декабря$/, 'в среднем 2,0 в сутки'],
-    ['en', /December 1\s?[–—]\s?25$/, '2.0 per day on average'],
-    ['uk', /1\s?[–—]\s?25 грудня$/, 'у середньому 2,0 на добу'],
+    ['ru', /1\s?[–—]\s?25 декабря$/, 'В среднем 2,0 кВт·ч в день'],
+    ['en', /December 1\s?[–—]\s?25$/, '2.0 kWh per day on average'],
+    ['uk', /1\s?[–—]\s?25 грудня$/, 'У середньому 2,0 кВт·год на день'],
   ] as const) {
     const widget = await open(page, data, { lang });
     const chart = widget.getByRole('slider');
@@ -206,6 +210,51 @@ test('names an unfinished month by its days and does not compare it with a whole
     await expect(widget.locator('.partial')).toHaveCount(1);
     await page.unrouteAll();
     await expect((await open(page, data, { lang, attributes: 'variant="compact"' })).locator('small').last()).toHaveText(period);
+    await page.unrouteAll();
+  }
+});
+
+test('a selected day has a visible way back to the whole month', async ({ page }) => {
+  const days = Array.from({ length: 25 }, (_, index) => index + 1);
+  const data = { months: [{ month: '2026-12', kwh: 325, days }] };
+  for (const width of [288, 358, 740]) {
+    const widget = await open(page, data, { width });
+    const card = widget.locator('.card');
+    const chart = widget.getByRole('slider');
+    const back = widget.getByRole('button', { name: 'Показать весь месяц' });
+    const day = widget.locator('.col').nth(4);
+    const chosen = (text: RegExp) => expect(chart).toHaveAttribute('aria-valuetext', text);
+    const { height } = (await card.boundingBox())!;
+
+    // A preview under the mouse ends by itself and needs no button.
+    await day.hover();
+    await chosen(/^5 декабря/);
+    await expect(back).toHaveCount(0);
+    await day.click();
+    await expect(back).toBeVisible();
+    expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+    expect((await card.boundingBox())!.height).toBeCloseTo(height, 0);
+    expect(await problems(page, [...days, ...Array(6).fill(null)])).toEqual([]);
+    await back.click();
+    await chosen(/^1\s?[–—]\s?25 декабря/);
+    await expect(back).toHaveCount(0);
+
+    // The same day again, the empty part of the chart, the pressed view button and Escape do the same.
+    const clear = [() => day.click(), () => widget.locator('.col').last().click(), () => widget.locator('[data-view=days]').click(), () => chart.press('Escape')];
+    for (const action of clear) {
+      await day.click();
+      await page.mouse.move(0, 0);
+      await chosen(/^5 декабря/);
+      await action();
+      await page.mouse.move(0, 0);
+      await chosen(/^1\s?[–—]\s?25 декабря/);
+    }
+
+    // The button goes away after use, so the focus moves to the chart.
+    await chart.press('End');
+    await back.press('Enter');
+    await expect(chart).toBeFocused();
+    await chosen(/^1\s?[–—]\s?25 декабря/);
     await page.unrouteAll();
   }
 });
@@ -311,7 +360,7 @@ test('tells the owner of the site in the console what is wrong', async ({ page }
 
 test('compares only adjacent months', async ({ page }) => {
   const widget = await open(page, cases['month missing from the history']);
-  await expect(widget.locator('.detail')).toContainText('в сутки');
+  await expect(widget.locator('.detail')).toContainText('в день');
   await expect(widget.locator('.detail')).not.toContainText('%');
 });
 

@@ -33,8 +33,7 @@ export function parseSolarOutput(data: unknown): SolarMonth[] {
         row.partial = true;
         end.setUTCDate(days.length);
       }
-      // The chart keeps the width of the whole month.
-      if (days.some((value) => value !== null)) row.days = [...days, ...Array(rest).fill(null)];
+      if (days.some((value) => value !== null)) row.days = days;
     }
     rows.push(row);
   }

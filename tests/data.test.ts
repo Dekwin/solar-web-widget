@@ -19,7 +19,7 @@ test('complete months are accepted with and without daily values', () => {
 
 test('the last month may stop at the last day with data', () => {
   const [, december] = parseSolarOutput({ months: [{ month: '2026-11', kwh: 42 }, { month: '2026-12', kwh: 7, days: [3, null, 4] }] });
-  assert.deepEqual(december, { start: utc('2026-12-01'), end: utc('2026-12-03'), kwh: 7, partial: true, days: [3, null, 4, ...Array(28).fill(null)] });
+  assert.deepEqual(december, { start: utc('2026-12-01'), end: utc('2026-12-03'), kwh: 7, partial: true, days: [3, null, 4] });
 });
 
 test('the error names what is wrong', () => {

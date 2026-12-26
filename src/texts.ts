@@ -2,7 +2,7 @@
 export const solarTexts = {
   ru: {
     name: 'Солнечная станция',
-    unit: 'кВт·ч', months: 'Месяцы', days: 'Дни', average: 'в среднем {n} в сутки', monthly: 'за месяц', daily: 'за день', change: '{n} к предыдущему месяцу',
+    unit: 'кВт·ч', months: 'Месяцы', days: 'Дни', average: 'В среднем {n} кВт·ч в день', missing: 'Нет данных', whole: 'Показать весь месяц', monthly: 'за месяц', daily: 'за день', change: '{n} к предыдущему месяцу',
     bestDay: 'Рекорд за день', total: 'Всего с {n}',
     earlier: 'Предыдущий месяц', later: 'Следующий месяц', chart: 'Выработка', output: 'Выработка за {n}',
     error: 'Не удалось загрузить данные станции.', retry: 'Повторить',
@@ -11,7 +11,7 @@ export const solarTexts = {
   },
   en: {
     name: 'Solar power system',
-    unit: 'kWh', months: 'Months', days: 'Days', average: '{n} per day on average', monthly: 'per month', daily: 'per day', change: '{n} from the previous month',
+    unit: 'kWh', months: 'Months', days: 'Days', average: '{n} kWh per day on average', missing: 'No data', whole: 'Show the whole month', monthly: 'per month', daily: 'per day', change: '{n} from the previous month',
     bestDay: 'Daily record', total: 'Total since {n}',
     earlier: 'Previous month', later: 'Next month', chart: 'Solar generation', output: 'Generated: {n}',
     error: 'Could not load the station data.', retry: 'Try again',
@@ -20,7 +20,7 @@ export const solarTexts = {
   },
   uk: {
     name: 'Сонячна станція',
-    unit: 'кВт·год', months: 'Місяці', days: 'Дні', average: 'у середньому {n} на добу', monthly: 'за місяць', daily: 'за день', change: '{n} до попереднього місяця',
+    unit: 'кВт·год', months: 'Місяці', days: 'Дні', average: 'У середньому {n} кВт·год на день', missing: 'Немає даних', whole: 'Показати весь місяць', monthly: 'за місяць', daily: 'за день', change: '{n} до попереднього місяця',
     bestDay: 'Рекорд за день', total: 'Усього з {n}',
     earlier: 'Попередній місяць', later: 'Наступний місяць', chart: 'Виробіток', output: 'Виробіток за {n}',
     error: 'Не вдалося завантажити дані станції.', retry: 'Повторити',

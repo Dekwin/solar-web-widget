@@ -21,7 +21,7 @@ It works on any web page: a personal site, a screen in an office or a school, th
 
 ```html
 <script type="module" src="https://cdn.jsdelivr.net/gh/Dekwin/solar-web-widget@v0.2.0/dist/solar-output.js"
-  integrity="sha384-QAZI+9Pwd+GEcZ0A9hw4x2uMzCxQCQm9WK+PqIinkS6LnlUCC3mYCN7DAR5hdvTm" crossorigin="anonymous"></script>
+  integrity="sha384-a99OZTz8IEvcPRSrkrih98iQh4enR7es7ii5dkk2lVD+EQwR3c2xPj2uSuKE1YXK" crossorigin="anonymous"></script>
 
 <solar-output data-url="https://cdn.jsdelivr.net/gh/Dekwin/solar-web-widget@v0.2.0/examples/solar.json"></solar-output>
 ```
@@ -101,7 +101,7 @@ To keep the text below from moving while the numbers load, also add [`page.css`]
 |---|---|---|
 | `month` | Yes | Year and month, oldest first. A missing month is fine. |
 | `kwh` | Yes | Total of the month, or of its days so far: a number in kWh, not in Wh and not in quotes. |
-| `days` | No | One number for every day of the month (shortened here), or `null` where there is no reading. Some months may have it and others not. Without it, the card shows months only. In the last month the list may stop early, see below. |
+| `days` | No | One number for every day of the month (shortened here), or `null` where there is no reading: the card then says "No data", unlike a zero. Some months may have it and others not. Without it, the card shows months only. In the last month the list may stop early, see below. |
 
 Start with a full month, otherwise the comparison with the next one is wrong. The [example file](examples/solar.json) shows a whole year.
 
